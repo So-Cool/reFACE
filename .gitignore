@@ -1,0 +1,24 @@
+# MacOS
+.DS_Store
+__MACOSX/
+
+# Python
+.venv/
+__pycache__/
+*.egg-info/
+.eggs/
+build/
+dist/
+*.py[cod]
+
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.ipynb_checkpoints/
+.coverage
+
+# Data and figures
+/data/
+*.pickle
+/figures/
+*.pdf

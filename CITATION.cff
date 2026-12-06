@@ -1,0 +1,38 @@
+cff-version: 1.2.0
+message: "If you use this code, please cite the paper below."
+title: "FACE: Feasible and actionable counterfactual explanations"
+authors:
+  - family-names: Poyiadzi
+    given-names: Rafael
+  - family-names: Sokol
+    given-names: Kacper
+  - family-names: Santos-Rodriguez
+    given-names: Raul
+  - family-names: De Bie
+    given-names: Tijl
+  - family-names: Flach
+    given-names: Peter
+preferred-citation:
+  type: conference-paper
+  title: "FACE: Feasible and actionable counterfactual explanations"
+  authors:
+    - family-names: Poyiadzi
+      given-names: Rafael
+    - family-names: Sokol
+      given-names: Kacper
+    - family-names: Santos-Rodriguez
+      given-names: Raul
+    - family-names: De Bie
+      given-names: Tijl
+    - family-names: Flach
+      given-names: Peter
+  collection-title: "Proceedings of the 2020 AAAI/ACM Conference on AI, Ethics, and Society"
+  collection-type: proceedings
+  publisher:
+    name: ACM
+    city: "New York, NY"
+    country: US
+  start: 344
+  end: 350
+  year: 2020
+  doi: "10.1145/3375627.3375850"

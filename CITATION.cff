@@ -32,6 +32,12 @@ preferred-citation:
     name: ACM
     city: "New York, NY"
     country: US
+  conference:
+    city: "New York, NY, USA"
+    # name: "AIES '20"
+    # city: "New York"
+    # region: NY
+    # country: US
   start: 344
   end: 350
   year: 2020

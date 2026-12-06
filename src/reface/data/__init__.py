@@ -1,0 +1,61 @@
+"""Data: catalogue/download of data set files, loaders and synthetic generators.
+
+Data sets are not part of the repository.
+``python -m reface.data status`` lists the files, their state and where they
+are obtain from;
+``python -m reface.data fetch [KEY ...]`` downloads the data sets.
+"""
+
+from .adult import load_adult
+from .german import GermanCredit, load_german_credit, load_german_uci
+from .heloc import Heloc, heloc_subsample, load_heloc
+from .mnist import MnistSubset, load_mnist_subset, load_mnist_train
+from .catalogue import (
+    FILES,
+    ChecksumError,
+    DataFile,
+    MissingDataError,
+    data_home,
+    data_path,
+    fetch,
+    project_root,
+    status,
+    verify,
+)
+from .synthetic import (
+    TOY_TARGETS,
+    TOY_SUBJECT,
+    make_gradient_data,
+    make_toy1_data,
+    make_toy2_data,
+    make_two_moons_data,
+)
+
+__all__ = [
+    "FILES",
+    "DataFile",
+    "MissingDataError",
+    "ChecksumError",
+    "data_home",
+    "data_path",
+    "project_root",
+    "fetch",
+    "verify",
+    "status",
+    "load_adult",
+    "GermanCredit",
+    "load_german_credit",
+    "load_german_uci",
+    "Heloc",
+    "load_heloc",
+    "heloc_subsample",
+    "MnistSubset",
+    "load_mnist_train",
+    "load_mnist_subset",
+    "TOY_SUBJECT",
+    "TOY_TARGETS",
+    "make_toy1_data",
+    "make_toy2_data",
+    "make_two_moons_data",
+    "make_gradient_data",
+]

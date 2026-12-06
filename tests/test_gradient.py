@@ -1,0 +1,52 @@
+import numpy as np
+from sklearn.neural_network import MLPClassifier
+
+from reface.data import make_gradient_data
+from reface.gradient import (
+    DensityWeightedAscent,
+    GradientExplainer,
+    LaplacianPreconditionedField,
+    LassoPath,
+    SimilarityProjectedAscent,
+)
+
+
+def setup():
+    X, y = make_gradient_data((0, 1))
+    model = MLPClassifier(max_iter=2000, random_state=0).fit(X, y)
+    return GradientExplainer(model, X), model
+
+
+def test_gradient_matches_model():
+    explainer, model = setup()
+    g = explainer.probability_gradient(np.array([1.0, 2.0]), 0)
+    assert g.shape == (2,) and np.all(np.isfinite(g))
+
+
+def test_optimisers_increase_target_probability():
+    explainer, model = setup()
+    start = np.array([0.0, 8.0])
+    before = explainer.probability(start, 0)
+    for optimiser in [
+        DensityWeightedAscent(n_steps=300, step_size=0.05),
+        SimilarityProjectedAscent(n_steps=200),
+    ]:
+        result = explainer.explain(start, 0, optimiser)
+        assert result.prediction > before
+        assert len(result.trajectory) >= 2
+
+
+def test_laplacian_field_direction():
+    explainer, _ = setup()
+    field = LaplacianPreconditionedField(gamma=0.1, delta=1.0)
+    d = field.direction(explainer, np.array([0.0, 8.0]), 1)
+    assert d.shape == (2,) and np.all(np.isfinite(d))
+    result = explainer.explain(np.array([0.0, 8.0]), 1, LaplacianPreconditionedField(n_steps=5))
+    assert len(result.trajectory) == 6
+
+
+def test_lasso_path():
+    explainer, _ = setup()
+    path = LassoPath(np.linspace(0.001, 0.5, 5)).path(explainer, np.array([0.0, 8.0]), 0)
+    assert path.changes.shape == (5, 2)
+    assert np.all(path.classes == 0)

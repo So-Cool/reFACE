@@ -7,6 +7,167 @@
 > -- *Feasible and Actionable Counterfactual Explanations* --
 > introduced in [this][face] AAAI/ACM AIES research paper.
 
+FACE explains a prediction by finding data points of the desired class that
+can be reached from the explained instance along a *high-density path*
+through the data.
+It proceeds in three steps:
+
+1. Build a graph over the data:
+   a $k$-nearest-neighbour graph, an $\epsilon$-graph or a KDE-weighted graph.
+   Edges are cheap to traverse in dense regions and expensive in sparse ones.
+2. Remove infeasible edges, e.g., a change in age.
+3. Return the shortest paths to points the model confidently assigns to the
+   target class as counterfactual explanations.
+
+## Installation
+
+reFACE uses [uv] to manage Python and its dependencies.
+`.python-version` pins Python 3.12;
+versions 3.11, 3.12 and 3.13 are supported.
+
+```sh
+uv sync --all-extras
+```
+
+There are three optional extras:
+
+* `notebook` installs Jupyter Lab to allow running the notebooks provided in
+  the [`notebooks/`](notebooks) directory.
+* `torch` installs PyTorch, which is used by FACE's example neural network and
+  a counterfactual baseline.
+* `kaggle` installs the Kaggle API to download Kaggle-hosted data.
+
+## Quick start
+
+```py
+from reface import FACE
+from reface.data import make_toy2_data
+from reface.models import MLPClassifier
+
+X, y = make_toy2_data()
+model = MLPClassifier(random_state=0).fit(X, y)
+
+face = FACE(model, 'kde', epsilon=0.5, prediction_threshold=0.75).fit(X, y)
+best = face.explain(len(X) - 1, target_class=0)[0]
+print(best.x, best.distance, best.path)
+```
+
+## Package layout
+
+| Module             | Contents |
+|--------------------|----------|
+| `reface.data`      | Data set catalogue, download and verification; loaders; synthetic data |
+| `reface.models`    | Example neural network implemented in PyTorch |
+| `reface.baselines` | Baseline counterfactual generator |
+| `reface.face`      | `FACE` and its building blocks: graph builders (`KNNGraph`, `RadiusGraph`), edge weights, weight transforms, density estimators (`KDEDensity`, `KNNDensity`), path solvers (`ScipyDijkstra`, `Dijkstra`), feasibility conditions (`Immutable`, `NonDecreasing`, ...); presets; `FaceConf` |
+| `reface.gradient`  | Gradient-based counterfactual search prototype |
+| `reface.plots`     | Plotting functions |
+
+## Data, baselines and FACE configurations
+
+### Data
+
+Data sets are not part of the repository and are downloaded on demand.
+Each file is validated against a reference SHA-256 checksum to ensure
+reproducibility.
+The following commands are available to manage the data sets:
+
+```sh
+uv run python -m reface.data status        # show download status and target dir
+uv run python -m reface.data fetch adult   # download (and convert) data set
+uv run python -m reface.data fetch         # downloaded all data sets
+```
+
+The following data sets are used by this repo:
+
+| Key                | File                           | Source | Used by |
+|--------------------|--------------------------------|--------|---------|
+| `adult`            | `adult.csv`                    | UCI                                                  | `2019_adult_egraph` |
+| `german_uci`       | `german.data`                  | UCI                                                  | -- |
+| `german_credit`    | `german_credit_data.csv`       | Kaggle [`kabure/german-credit-data-with-risk`][k-gc] | `2019_german_credit_*` |
+| `mnist_train`      | `mnist_train.csv`              | Kaggle [`oddrationale/mnist-in-csv`][k-mnist]        | `fig6_mnist`, `2021_mnist` |
+| `heloc`            | `heloc_dataset_v1.csv`         | GitHub [5teffen/FICO-xML-Challenge][g-heloc]         | `2019_heloc_knn` |
+| `heloc_dictionary` | `heloc_data_dictionary-2.xlsx` | GitHub (optional)                                    | -- |
+
+They are downloaded into `data/raw/` or `$REFACE_DATA/raw/` if the variable is
+set.
+
+### Baselines
+
+The baseline counterfactual explainer -- implemented in `reface.baselines` --
+is based on the method introduced in the
+[*Counterfactual explanations without opening the black box: Automated decisions and the GDPR*][w]
+paper by Wachter et al. (2017).
+
+### FACE configurations
+
+The following FACE implementation variants are available as *presets*:
+
+| Preset               | Description                            |
+|----------------------|----------------------------------------|
+| `2019v1`             | Early prototype                        |
+| `2019v2`             | Candidate implementation               |
+| `2020v1`/`reference` | Reference implementation (**default**) |
+| `2021v1`             | Modified implementation                |
+
+These can be loaded via `FACE.from_preset('2019v2', ...)` like so:
+
+```py
+from reface import FACE
+from reface.data import make_toy2_data
+from reface.models import MLPClassifier
+
+X, y = make_toy2_data()
+model = MLPClassifier(random_state=0).fit(X, y)
+
+face = FACE.from_preset('2019v2', model, 'kde', epsilon=0.5).fit(X, y)
+best = face.explain(len(X) - 1, target_class=0)[0]
+print(best.x, best.distance, best.path)
+```
+
+Additionally, there are various FACE configurations exposed by
+`reface.face.config`, all turned on by default:
+
+| Option                     | `False` | `True` |
+|----------------------------|---------|--------|
+| `compute_knn_distance`     | Fix the distances, do not compute them; paths count hops. | Compute the distances. |
+| `compute_egraph_distance`  | Set edges to 0 to produce an empty graph. | Compute edge weights. |
+| `condition_is_directional` | Evaluate `c(x_i, x_j)` on `i -> j`, apply the result to `i -> j` and `j -> i`. | The constraints, e.g., "age may not decrease", are applied in one direction only. |
+| `treat_as_directed`        | Treat the graph as undirected. | Treat the graph as directed. |
+| `include_sink_nodes`       | Only track nodes with at least one outgoing edge. | Reach all nodes, including those with incoming edges only. |
+| `reject_negative_weights`  | Run Dijkstra on negative edge weights. | Raise ``ValueError`` on negative edge weights. |
+
+## Notebooks
+
+Notebooks -- available in `notebooks/` -- are committed without outputs.
+The plots they produce are placed in `figures/`.
+
+| Notebook                                      | Contents |
+|-----------------------------------------------|----------|
+| `examples/01_quickstart`                      | Explaining an instance; presets; configuration switches |
+| `examples/02_feasibility_and_personalisation` | Feasibility conditions, per-user constraints |
+| `examples/03_step_by_step`                    | The algorithm stage by stage, using the components |
+| `examples/04_extending_reface`                | Custom density estimators, transforms and conditions |
+| `reference/fig1_motivation` ... `fig6_mnist`  | FACE plots |
+| `exploration/2019_*`                          | Exploration on German Credit, Adult, HELOC; experiments with gradient-based search |
+| `exploration/2021_*`                          | Reimplemented notebooks |
+
+To run the notebooks install the `notebook` extra and launch Jupyter Lab:
+
+```sh
+uv sync --extra=notebook
+uv run jupyter lab
+```
+
+## Development
+
+* `uv run pre-commit install` to set up a commit hook that strips notebook
+  outputs and runs ruff (configured in `.pre-commit-config.yaml`, run on all
+  files with `uv run pre-commit run -a`);
+* `uv run ruff check .` to lint the code;
+* `uv run ruff format .` to format the code; and
+* `uv run pytest` to run tests.
+
 ## Citation
 
 ```bibtex
@@ -25,3 +186,8 @@
 ```
 
 [face]: https://doi.org/10.1145/3375627.3375850
+[uv]: https://docs.astral.sh/uv/
+[k-gc]: https://www.kaggle.com/datasets/kabure/german-credit-data-with-risk
+[k-mnist]: https://www.kaggle.com/datasets/oddrationale/mnist-in-csv
+[g-heloc]: https://github.com/5teffen/FICO-xML-Challenge
+[w]: https://doi.org/10.2139/ssrn.3063289

@@ -20,8 +20,13 @@ plots
     Plotting functions.
 """
 
-from .face import FACE, FaceConf, Counterfactual
+from importlib.metadata import PackageNotFoundError, version
 
-__version__ = "0.1"
+from .face import FACE, Counterfactual, FaceConf
+
+try:
+    __version__ = version("reFACE")
+except PackageNotFoundError:  # pragma: no cover (running from an uninstalled source tree)
+    __version__ = "0+unknown"
 
 __all__ = ["FACE", "FaceConf", "Counterfactual", "__version__"]

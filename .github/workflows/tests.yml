@@ -11,11 +11,14 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Lint and format the code; verify that notebook are stripped.
   lint:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
       - name: Lint and format
         run: |
           uv run --locked --only-group dev \
@@ -27,7 +30,26 @@ jobs:
           uv run --locked --only-group dev \
             nbstripout --verify notebooks/*/*.ipynb
 
+  # Download the data sets and cache them (keyed by catalogue.py);
+  # every file is verified against its checksum before it is used later.
+  data:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - uses: actions/cache@v4
+        with:
+          path: data/raw
+          key: data-${{ hashFiles('src/reface/data/catalogue.py') }}
+          enableCrossOsArchive: true
+      - name: Download and verify the data sets
+        run: uv run --locked --no-dev python -m reface.data fetch
+
+  # Test the code.
   test:
+    needs: data
     runs-on: ${{ matrix.os }}
     strategy:
       matrix:
@@ -39,16 +61,37 @@ jobs:
       - uses: astral-sh/setup-uv@v6
         with:
           python-version: ${{ matrix.python-version }}
+          enable-cache: true
+      - uses: actions/cache/restore@v4
+        with:
+          path: data/raw
+          key: data-${{ hashFiles('src/reface/data/catalogue.py') }}
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
       - name: Install all dependencies
         run: uv sync --locked --all-extras
-      - name: Unit tests (data-dependent tests are skipped)
+      - name: Verify the data sets
+        run: uv run python -m reface.data verify
+      - name: Unit and data tests
         run: uv run pytest -m 'not slow'
 
   notebooks:
+    needs: data
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
-      - run: uv sync --locked --all-extras
-      - name: Execute notebooks (data-dependent notebooks are skipped)
-        run: uv run pytest -m 'slow' tests/test_notebooks.py
+        with:
+          enable-cache: true
+      - uses: actions/cache/restore@v4
+        with:
+          path: data/raw
+          key: data-${{ hashFiles('src/reface/data/catalogue.py') }}
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+      - name: Install all dependencies
+        run: uv sync --locked --all-extras
+      - name: Verify the data sets
+        run: uv run python -m reface.data verify
+      - name: Execute notebooks (in parallel)
+        run: uv run pytest -m 'slow' -n auto tests/test_notebooks.py

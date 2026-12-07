@@ -166,8 +166,11 @@ uv run jupyter lab
   outputs and runs ruff (configured in `.pre-commit-config.yaml`, run on all
   files with `uv run pre-commit run -a`);
 * `uv run ruff check .` to lint the code;
-* `uv run ruff format .` to format the code; and
-* `uv run pytest` to run tests.
+* `uv run ruff format .` to format the code;
+* `uv run pytest` to run code tests
+  (tests that need data sets are skipped unless the data are downloaded with
+  `uv run python -m reface.data fetch` first); and
+* `uv run pytest -m slow -n auto` to execute the notebooks.
 
 ## Citation
 

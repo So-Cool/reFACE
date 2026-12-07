@@ -33,6 +33,7 @@ from reface.data.catalogue import (
     status,
     verify,
 )
+from reface.data.table import Table, read_csv, to_int
 
 
 def digest(array, decimals=10):
@@ -76,6 +77,28 @@ def test_german_conversion():
     )
     assert out[1] == "0,67,male,2,own,NA,little,1169,6,radio/TV,good"
     assert out[2] == "1,39,female,1,own,little,NA,932,12,education,bad"  # A48 -> education
+
+
+def test_table():
+    table = Table(np.array([[1, 2, 3], [4, 5, 6]]), ["a", "b", "c"], np.array([0, 2]))
+    assert table.shape == (2, 3) and len(table) == 2
+    assert np.array_equal(table["b"], [2, 5])
+    dropped = table.drop("a", "c")
+    assert dropped.columns == ["b"] and np.array_equal(dropped.values, [[2], [5]])
+    assert table.columns == ["a", "b", "c"]  # drop returns a copy
+    selected = table.select([1])
+    assert np.array_equal(selected.values, [[4, 5, 6]]) and np.array_equal(selected.rows, [2])
+    with pytest.raises(KeyError):
+        table.drop("missing")
+    with pytest.raises(ValueError):
+        Table(np.zeros((2, 2)), ["a"], np.arange(2))
+
+
+def test_read_csv(tmp_path):
+    (tmp_path / "data.csv").write_bytes(b'a,b\r\n1," x, y"\r\n\r\n2,z\r\n')
+    header, rows = read_csv(tmp_path / "data.csv")
+    assert header == ["a", "b"] and rows == [["1", " x, y"], ["2", "z"]]
+    assert np.array_equal(to_int(["1", "-9"]), [1, -9]) and to_int(["1", "NA"]) is None
 
 
 def test_read_idx(tmp_path):
@@ -164,14 +187,15 @@ def test_heloc_subsample():
     assert np.array_equal(heloc_subsample(10459), state.choice(10459, 1000, replace=False))
 
 
-# Digests of the arrays produced by the *original* loaders (pandas 2.2) on the
-# archived raw files; the ports must reproduce them exactly.
+# Digests of the reference data arrays;
+# the code must reproduce them exactly.
 @pytest.mark.data
 def test_adult_matches_original():
     require_data("adult")
-    df = load_adult()
-    assert df.shape == (30162, 12)
-    assert digest(df.to_numpy()) == ADULT
+    adult = load_adult()
+    assert adult.shape == (30162, 12)
+    assert digest(adult.values) == ADULT
+    assert len(adult.rows) == 30162 and adult.rows[-1] == 32560  # rows with "?" dropped
 
 
 @pytest.mark.data

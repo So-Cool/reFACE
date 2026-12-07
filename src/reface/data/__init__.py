@@ -24,6 +24,7 @@ from .catalogue import (
     status,
     verify,
 )
+from .table import Table
 from .synthetic import (
     TOY_TARGETS,
     TOY_SUBJECT,
@@ -34,6 +35,7 @@ from .synthetic import (
 )
 
 __all__ = [
+    "Table",
     "FILES",
     "GROUPS",
     "DataFile",

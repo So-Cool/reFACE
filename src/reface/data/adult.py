@@ -3,14 +3,37 @@
 from __future__ import annotations
 
 import numpy as np
-import pandas as pd
 
 from .catalogue import verify
+from .table import Table, read_csv, to_int
 
 __all__ = ["load_adult"]
 
+_MISSING = " ?"
+_SINGLE = (" Divorced", " Married-spouse-absent", " Never-married", " Separated", " Widowed")
+_COUPLE = (" Married-AF-spouse", " Married-civ-spouse")
+_RELATIONSHIP = {
+    " Unmarried": 0,
+    " Wife": 1,
+    " Husband": 2,
+    " Not-in-family": 3,
+    " Own-child": 4,
+    " Other-relative": 5,
+}
+_RACE = {" White": 0, " Amer-Indian-Eskimo": 1, " Asian-Pac-Islander": 2, " Black": 3, " Other": 4}
 
-def load_adult(path=None) -> pd.DataFrame:
+
+def _employment(workclass: str) -> int:
+    if workclass in (" Federal-gov", " Local-gov", " State-gov"):
+        return 0  # govt
+    if workclass == " Private":
+        return 1  # private
+    if workclass in (" Self-emp-inc", " Self-emp-not-inc"):
+        return 2  # self_employed
+    return 3  # without_pay
+
+
+def load_adult(path=None) -> Table:
     """Load and encode the Adult data.
 
     Steps:
@@ -23,48 +46,46 @@ def load_adult(path=None) -> pd.DataFrame:
     integer-code ``relationship`` and ``race``;
     derive ``employment_type`` from ``workclass``; and
     drop ``workclass``, ``education``, ``occupation`` and ``fnlwgt``.
+
+    Returns
+    -------
+    Table
+        Integer values (30,162 rows) of ``age, education-num, marital-status,
+        relationship, race, sex, capital-gain, capital-loss, hours-per-week,
+        country, salary, employment_type``;
+        ``rows`` holds the row numbers in ``adult.csv``.
     """
     path = verify("adult") if path is None else path
-    df = pd.read_csv(path, delimiter=",", dtype={"workclass": object})
-    df = df.astype({c: object for c in df.columns if not pd.api.types.is_numeric_dtype(df[c])})
-
-    df["salary"] = df["salary"].map({" <=50K": 1, " >50K": 0}).astype(int)
-    df["sex"] = df["sex"].map({" Male": 1, " Female": 0}).astype(int)
-    for column in ("country", "workclass", "occupation"):
-        df[column] = df[column].replace(" ?", np.nan)
-    df = df.dropna(how="any").copy()
-
-    df["country"] = np.where(df["country"] == " United-States", 1, 0).astype(int)
-    single = [" Divorced", " Married-spouse-absent", " Never-married", " Separated", " Widowed"]
-    couple = [" Married-AF-spouse", " Married-civ-spouse"]
-    marital = df["marital-status"].replace(single, "Single").replace(couple, "Couple")
-    df["marital-status"] = marital.map({"Couple": 0, "Single": 1})
-    df["relationship"] = df["relationship"].map(
-        {
-            " Unmarried": 0,
-            " Wife": 1,
-            " Husband": 2,
-            " Not-in-family": 3,
-            " Own-child": 4,
-            " Other-relative": 5,
-        }
+    header, records = read_csv(path)
+    raw = {name: [record[i] for record in records] for i, name in enumerate(header)}
+    keep = np.array(
+        [
+            all(raw[column][i] != _MISSING for column in ("country", "workclass", "occupation"))
+            for i in range(len(records))
+        ]
     )
-    df["race"] = df["race"].map(
-        {" White": 0, " Amer-Indian-Eskimo": 1, " Asian-Pac-Islander": 2, " Black": 3, " Other": 4}
-    )
+    raw = {
+        name: [value for value, kept in zip(values, keep, strict=True) if kept]
+        for name, values in raw.items()
+    }
 
-    def employment(workclass: str) -> int:
-        if workclass in (" Federal-gov", " Local-gov", " State-gov"):
-            return 0  # govt
-        if workclass == " Private":
-            return 1  # private
-        if workclass in (" Self-emp-inc", " Self-emp-not-inc"):
-            return 2  # self_employed
-        return 3  # without_pay
-
-    df["employment_type"] = df["workclass"].map(employment)
-    df = df.drop(columns=["workclass", "education", "occupation"])
-    df["capital-gain"] = (df["capital-gain"] > 0).astype(int)
-    df["capital-loss"] = (df["capital-loss"] > 0).astype(int)
-    df = df.drop(columns=["fnlwgt"])
-    return df
+    encoded = {
+        "age": to_int(raw["age"]),
+        "education-num": to_int(raw["education-num"]),
+        "marital-status": np.array(
+            [1 if v in _SINGLE else 0 if v in _COUPLE else -1 for v in raw["marital-status"]]
+        ),
+        "relationship": np.array([_RELATIONSHIP[v] for v in raw["relationship"]]),
+        "race": np.array([_RACE[v] for v in raw["race"]]),
+        "sex": np.array([{" Male": 1, " Female": 0}[v] for v in raw["sex"]]),
+        "capital-gain": (to_int(raw["capital-gain"]) > 0).astype(int),
+        "capital-loss": (to_int(raw["capital-loss"]) > 0).astype(int),
+        "hours-per-week": to_int(raw["hours-per-week"]),
+        "country": np.array([1 if v == " United-States" else 0 for v in raw["country"]]),
+        "salary": np.array([{" <=50K": 1, " >50K": 0}[v] for v in raw["salary"]]),
+        "employment_type": np.array([_employment(v) for v in raw["workclass"]]),
+    }
+    if (encoded["marital-status"] < 0).any():
+        raise ValueError("Unknown marital status in the Adult data.")
+    values = np.column_stack(list(encoded.values())).astype(np.int64)
+    return Table(values, list(encoded), np.flatnonzero(keep))

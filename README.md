@@ -162,16 +162,19 @@ uv run jupyter lab
 
 ## Development
 
-* `uv run pre-commit install` to set up a commit hook that strips notebook
-  outputs and runs ruff (configured in `.pre-commit-config.yaml`, run on all
-  files with `uv run pre-commit run -a`);
 * `uv run ruff check .` to lint the code;
 * `uv run ruff format --check .` to check the code format
   (`uv run ruff format .` to format it);
+* `uv run nbstripout --verify notebooks/*/*.ipynb` to verify that the notebooks
+  do not have output cells
+  (`uv run nbstripout notebooks/*/*.ipynb` to strip them);
 * `uv run pytest` to run code tests
   (tests that need data sets are skipped unless the data are downloaded with
-  `uv run python -m reface.data fetch` first); and
-* `uv run pytest -m slow -n auto` to execute the notebooks.
+  `uv run python -m reface.data fetch` first);
+* `uv run pytest -m slow -n auto` to execute the notebooks; and
+* `uv run pre-commit install` to set up a commit hook that strips notebook
+  outputs and runs ruff (configured in `.pre-commit-config.yaml`, run on all
+  files with `uv run pre-commit run -a`).
 
 ## Citation
 

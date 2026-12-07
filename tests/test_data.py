@@ -37,8 +37,9 @@ from reface.data.table import Table, read_csv, to_int
 
 
 def digest(array, decimals=10):
-    return hashlib.sha256(np.round(
-        np.asarray(array, dtype=float), decimals).tobytes()).hexdigest()[:16]
+    return hashlib.sha256(np.round(np.asarray(array, dtype=float), decimals).tobytes()).hexdigest()[
+        :16
+    ]
 
 
 def test_synthetic_shapes():

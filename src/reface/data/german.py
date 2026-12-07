@@ -63,9 +63,7 @@ class GermanCredit:
     scalers: dict
 
 
-def load_german_credit(
-    path=None, scale: bool = True, scale_labels: bool = False
-) -> GermanCredit:
+def load_german_credit(path=None, scale: bool = True, scale_labels: bool = False) -> GermanCredit:
     """Load the German credit data.
 
     ``german_credit_data.csv`` is built from UCI's ``german.data``

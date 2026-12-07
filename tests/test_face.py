@@ -80,11 +80,7 @@ def test_gs_method(toy_data, sk_model):
 
 def test_kde_preset_is_deterministic(toy_data, sk_model):
     X, y = toy_data
-    a = (
-        FACE.from_preset("2021v1", sk_model, "kde", epsilon=0.5)
-        .fit(X, y)
-        .explain(len(X) - 1, 0)
-    )
+    a = FACE.from_preset("2021v1", sk_model, "kde", epsilon=0.5).fit(X, y).explain(len(X) - 1, 0)
     b = (
         FACE.from_preset("2021v1", sk_model, "kde", epsilon=0.5, solver="scipy")
         .fit(X, y)

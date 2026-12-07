@@ -99,7 +99,6 @@ def _encode_special_values(
 
 
 def heloc_subsample(n_rows: int, size: int = 1000, seed: int = 123) -> np.ndarray:
-    """Row indices of the subsample.
-    """
+    """Row indices of the subsample."""
     state = np.random.RandomState(seed)
     return state.choice(n_rows, size, replace=False)

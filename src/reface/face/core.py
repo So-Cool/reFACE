@@ -219,9 +219,7 @@ class FACE:
 
     @staticmethod
     def _default_weight(method: str) -> EdgeWeight:
-        return {"knn": KNNWeight(), "egraph": EpsilonWeight(), "kde": DensityWeight()}[
-            method
-        ]
+        return {"knn": KNNWeight(), "egraph": EpsilonWeight(), "kde": DensityWeight()}[method]
 
     def _default_builder(self, method: str) -> GraphBuilder:
         if method == "knn":

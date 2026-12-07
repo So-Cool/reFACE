@@ -46,7 +46,7 @@ from reface.models import MLPClassifier
 X, y = make_toy2_data()
 model = MLPClassifier(random_state=0).fit(X, y)
 
-face = FACE(model, 'kde', epsilon=0.5, prediction_threshold=0.75).fit(X, y)
+face = FACE(model, "kde", epsilon=0.5, prediction_threshold=0.75).fit(X, y)
 best = face.explain(len(X) - 1, target_class=0)[0]
 print(best.x, best.distance, best.path)
 ```
@@ -111,7 +111,7 @@ The following FACE implementation variants are available as *presets*:
 | `2020v1`/`reference` | Reference implementation (**default**) |
 | `2021v1`             | Modified implementation                |
 
-These can be loaded via `FACE.from_preset('2019v2', ...)` like so:
+These can be loaded via `FACE.from_preset("2019v2", ...)` like so:
 
 ```py
 from reface import FACE
@@ -121,7 +121,7 @@ from reface.models import MLPClassifier
 X, y = make_toy2_data()
 model = MLPClassifier(random_state=0).fit(X, y)
 
-face = FACE.from_preset('2019v2', model, 'kde', epsilon=0.5).fit(X, y)
+face = FACE.from_preset("2019v2", model, "kde", epsilon=0.5).fit(X, y)
 best = face.explain(len(X) - 1, target_class=0)[0]
 print(best.x, best.distance, best.path)
 ```
@@ -166,7 +166,8 @@ uv run jupyter lab
   outputs and runs ruff (configured in `.pre-commit-config.yaml`, run on all
   files with `uv run pre-commit run -a`);
 * `uv run ruff check .` to lint the code;
-* `uv run ruff format .` to format the code;
+* `uv run ruff format --check .` to check the code format
+  (`uv run ruff format .` to format it);
 * `uv run pytest` to run code tests
   (tests that need data sets are skipped unless the data are downloaded with
   `uv run python -m reface.data fetch` first); and

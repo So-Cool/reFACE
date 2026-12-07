@@ -53,13 +53,13 @@ import numpy as np
 from .density import KDEDensity, KNNDensity
 from .graph import KNNGraph, RadiusGraph
 from .weights import (
+    AltEpsilonWeight,
+    AltKNNWeight,
     ConstantWeight,
     DensityWeight,
     EpsilonWeight,
     KNNWeight,
     PlainWeight,
-    AltEpsilonWeight,
-    AltKNNWeight,
 )
 
 __all__ = ["PRESETS", "preset_kwargs", "describe_preset"]

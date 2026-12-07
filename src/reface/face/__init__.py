@@ -13,23 +13,23 @@ from .conditions import (
     NonDecreasing,
     NonIncreasing,
 )
+from .config import FaceConf
 from .core import FACE, Counterfactual
 from .density import DensityEstimator, KDEDensity, KNNDensity
-from .config import FaceConf
 from .graph import Graph, GraphBuilder, KNNGraph, RadiusGraph, kernel_to_graph
-from .paths import PathSolver, ScipyDijkstra, Dijkstra, ShortestPaths
+from .paths import Dijkstra, PathSolver, ScipyDijkstra, ShortestPaths
 from .presets import PRESETS, preset_kwargs
 from .weights import (
+    AltEpsilonWeight,
+    AltKNNWeight,
     CallableWeight,
     ConstantWeight,
     DensityWeight,
     EdgeWeight,
-    NegLog,
     EpsilonWeight,
     KNNWeight,
+    NegLog,
     PlainWeight,
-    AltEpsilonWeight,
-    AltKNNWeight,
     WeightContext,
     WeightTransform,
 )

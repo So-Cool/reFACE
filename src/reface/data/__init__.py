@@ -7,9 +7,6 @@ are obtain from;
 """
 
 from .adult import load_adult
-from .german import GermanCredit, load_german_credit, load_german_uci
-from .heloc import Heloc, heloc_subsample, load_heloc
-from .mnist import MnistSubset, load_mnist_subset, load_mnist_train, read_idx
 from .catalogue import (
     FILES,
     GROUPS,
@@ -24,15 +21,18 @@ from .catalogue import (
     status,
     verify,
 )
-from .table import Table
+from .german import GermanCredit, load_german_credit, load_german_uci
+from .heloc import Heloc, heloc_subsample, load_heloc
+from .mnist import MnistSubset, load_mnist_subset, load_mnist_train, read_idx
 from .synthetic import (
-    TOY_TARGETS,
     TOY_SUBJECT,
+    TOY_TARGETS,
     make_gradient_data,
     make_toy1_data,
     make_toy2_data,
     make_two_moons_data,
 )
+from .table import Table
 
 __all__ = [
     "Table",

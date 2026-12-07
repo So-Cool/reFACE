@@ -2,11 +2,11 @@ import numpy as np
 import pytest
 
 from reface.face import (
-    FaceConf,
     ConstantWeight,
+    Dijkstra,
+    FaceConf,
     Immutable,
     KNNGraph,
-    Dijkstra,
     NonDecreasing,
     RadiusGraph,
     ScipyDijkstra,

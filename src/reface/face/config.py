@@ -12,7 +12,7 @@ Option                         ``False``                                        
 ``condition_is_directional``   Evaluate ``c(x_i, x_j)`` on ``i -> j``, apply     The constraints, e.g., "age may not decrease",
                                the result to ``i -> j`` and ``j -> i``.          are applied in one direction only.
 
-``treat_as_directed``          Treat the graph as undirected.                    Treat the graph as directed.        
+``treat_as_directed``          Treat the graph as undirected.                    Treat the graph as directed.
 
 ``include_sink_nodes``         Only track nodes with at least one outgoing       Reach all nodes, including those with incoming
                                edge.                                             edges only.
@@ -46,7 +46,7 @@ class FaceConf:
         When they are fixed, paths count hops.
     compute_egraph_distance
         Compute edge weights (``True``).
-        Otherwise (``False``), set edges to 0 to produce an empty graph.        
+        Otherwise (``False``), set edges to 0 to produce an empty graph.
     condition_is_directional
         Apply each constrain in its specific direction (``True``).
         Otherwise (``False``), evaluate a (directional) feasibility condition
@@ -54,7 +54,7 @@ class FaceConf:
         ``i -> j`` and ``j -> i``.
     treat_as_directed
         By default (``True``) treat the graph as undirected.
-        If desired (``False``), treat it as directed.        
+        If desired (``False``), treat it as directed.
     include_sink_nodes
         By default (``True``) consider all nodes,
         including those with incoming edges only.

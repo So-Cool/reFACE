@@ -32,8 +32,8 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from .conditions import EdgeCondition, evaluate_condition
-from .density import DensityEstimator, KDEDensity
 from .config import FaceConf
+from .density import DensityEstimator, KDEDensity
 from .graph import Graph, GraphBuilder, KNNGraph, RadiusGraph, kernel_to_graph
 from .paths import PathSolver, ShortestPaths, get_solver
 from .weights import (

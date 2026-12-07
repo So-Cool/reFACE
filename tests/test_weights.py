@@ -4,14 +4,14 @@ import numpy as np
 import pytest
 
 from reface.face.weights import (
-    ConstantWeight,
-    DensityWeight,
-    NegLog,
-    EpsilonWeight,
-    KNNWeight,
-    PlainWeight,
     AltEpsilonWeight,
     AltKNNWeight,
+    ConstantWeight,
+    DensityWeight,
+    EpsilonWeight,
+    KNNWeight,
+    NegLog,
+    PlainWeight,
     WeightContext,
     as_transform,
     log_unit_ball_volume,

@@ -256,7 +256,7 @@ class EpsilonWeight(_VolumeMixin, EdgeWeight):
 
 class AltKNNWeight(_VolumeMixin, EdgeWeight):
     """Alternative kNN weight.
-    
+
     Defined as :math:`d \\cdot \\tilde{f}(c/d^m)`, :math:`c=(k/(N\\eta_m))^{1/m}`.
     """
 
@@ -276,7 +276,7 @@ class AltKNNWeight(_VolumeMixin, EdgeWeight):
 
 class AltEpsilonWeight(EdgeWeight):
     """Alternative ε-graph weight.
-    
+
     Defined as :math:`d \\cdot \\tilde{f}((\\epsilon/d)^m)`.
     """
 

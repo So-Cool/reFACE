@@ -15,7 +15,7 @@ NEEDS = {
     "post_paper/2019_german_credit_kde.ipynb": ["german_credit"],
     "post_paper/2019_german_credit_knn.ipynb": ["german_credit"],
     "post_paper/2019_adult_egraph.ipynb": ["adult"],
-    "post_paper/2019_heloc_knn.ipynb": ["heloc"],
+    "post_paper/2019_heloc_knn.ipynb": ["heloc_data"],
 }
 NOTEBOOKS = sorted(p.relative_to(ROOT).as_posix() for p in ROOT.glob("*/*.ipynb"))
 

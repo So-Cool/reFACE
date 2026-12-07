@@ -98,7 +98,9 @@ def test_groups():
         "mnist_train_labels",
         "adult",
     ]
+    assert resolve_keys(["heloc"]) == ["heloc_data", "heloc_dictionary"]
     assert all(key in FILES for keys in GROUPS.values() for key in keys)
+    assert not set(GROUPS) & set(FILES)  # a group name would shadow a file key
 
 
 def test_missing_file_message(tmp_path, monkeypatch):
@@ -110,7 +112,7 @@ def test_missing_file_message(tmp_path, monkeypatch):
         "adult",
         "german_uci",
         "german_credit",
-        "heloc",
+        "heloc_data",
         "heloc_dictionary",
         "mnist_train_images",
         "mnist_train_labels",
@@ -122,7 +124,7 @@ def test_missing_file_message(tmp_path, monkeypatch):
 def _fake_file(monkeypatch, tmp_path, content, **fields):
     """Register a catalogue entry for a local file with the given content."""
     monkeypatch.setenv("REFACE_DATA", str(tmp_path))
-    spec = dataclasses.replace(FILES["heloc"], key="fake", filename="fake.csv", **fields)
+    spec = dataclasses.replace(FILES["heloc_data"], key="fake", filename="fake.csv", **fields)
     monkeypatch.setitem(FILES, "fake", spec)
     spec.path.parent.mkdir(parents=True, exist_ok=True)
     spec.path.write_bytes(content)
@@ -181,7 +183,7 @@ def test_german_matches_original():
 
 @pytest.mark.data
 def test_heloc_matches_original():
-    require_data("heloc")
+    require_data("heloc_data")
     assert digest(load_heloc(variant="standardised").X) == HELOC_STD
     special = load_heloc()
     assert special.X.shape == (10459, 57) and digest(special.X) == HELOC_SPECIAL
@@ -190,12 +192,12 @@ def test_heloc_matches_original():
 @pytest.mark.data
 def test_heloc_with_crlf_line_endings(tmp_path, monkeypatch):
     """A HELOC copy with Windows line endings (as on GitHub) verifies and loads identically."""
-    require_data("heloc")
-    content = FILES["heloc"].path.read_bytes()
+    require_data("heloc_data")
+    content = FILES["heloc_data"].path.read_bytes()
     monkeypatch.setenv("REFACE_DATA", str(tmp_path))
-    FILES["heloc"].path.parent.mkdir(parents=True)
-    FILES["heloc"].path.write_bytes(content.replace(b"\n", b"\r\n"))
-    assert verify("heloc")
+    FILES["heloc_data"].path.parent.mkdir(parents=True)
+    FILES["heloc_data"].path.write_bytes(content.replace(b"\n", b"\r\n"))
+    assert verify("heloc_data")
     assert digest(load_heloc(variant="standardised").X) == HELOC_STD
 
 

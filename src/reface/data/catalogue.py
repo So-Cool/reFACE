@@ -9,7 +9,7 @@ Key                     File                               Downloaded from
 ``adult``               ``adult.csv``                      UCI (converted)
 ``german_uci``          ``german.data``                    UCI
 ``german_credit``       ``german_credit_data.csv``         UCI (converted from ``german_uci``)
-``heloc``               ``heloc_dataset_v1.csv``           5teffen/FICO-xML-Challenge
+``heloc_data``          ``heloc_dataset_v1.csv``           5teffen/FICO-xML-Challenge
 ``heloc_dictionary``    ``heloc_data_dictionary-2.xlsx``   5teffen/FICO-xML-Challenge (optional)
 ``mnist_train_images``  ``train-images-idx3-ubyte.gz``     official MNIST mirrors
 ``mnist_train_labels``  ``train-labels-idx1-ubyte.gz``     official MNIST mirrors
@@ -257,7 +257,7 @@ FILES: dict[str, DataFile] = {
             ),
         ),
         DataFile(
-            key="heloc",
+            key="heloc_data",
             text=True,
             filename="heloc_dataset_v1.csv",
             sha256="3ac25654f80c5ce724e2a9528e3cf3bd3f9369e44b4a5f7723eff46c330c2dfb",
@@ -316,6 +316,7 @@ FILES: dict[str, DataFile] = {
 
 #: Names that stand for several files (e.g., ``python -m reface.data fetch mnist``).
 GROUPS: dict[str, tuple[str, ...]] = {
+    "heloc": ("heloc_data", "heloc_dictionary"),
     "mnist": ("mnist_train_images", "mnist_train_labels"),
 }
 

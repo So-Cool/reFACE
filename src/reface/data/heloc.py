@@ -42,7 +42,7 @@ def load_heloc(path=None, variant: str = "special_values") -> Heloc:
         the feature is standardised;
         indicator columns are left unscaled.
     """
-    path = verify("heloc") if path is None else path
+    path = verify("heloc_data") if path is None else path
     frame = pd.read_csv(path, delimiter=",")
     y = (frame["RiskPerformance"] == "Good").to_numpy().astype(int)
     if variant == "standardised":

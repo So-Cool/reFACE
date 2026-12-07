@@ -87,8 +87,8 @@ The following data sets are used by this repo:
 | `german_credit`      | `german_credit_data.csv`       | UCI (converted from `german_uci`)                  | `2019_german_credit_*` |
 | `mnist_train_images` | `train-images-idx3-ubyte.gz`   | Official [MNIST][mnist] mirrors (group `mnist`)    | `fig6_mnist`, `2021_mnist` |
 | `mnist_train_labels` | `train-labels-idx1-ubyte.gz`   | Official [MNIST][mnist] mirrors (group `mnist`)    | `fig6_mnist`, `2021_mnist` |
-| `heloc`              | `heloc_dataset_v1.csv`         | GitHub [5teffen/FICO-xML-Challenge][g-heloc]       | `2019_heloc_knn` |
-| `heloc_dictionary`   | `heloc_data_dictionary-2.xlsx` | GitHub (optional)                                  | -- |
+| `heloc_data`         | `heloc_dataset_v1.csv`         | GitHub [5teffen/FICO-xML-Challenge][g-heloc] (group `heloc`) | `2019_heloc_knn` |
+| `heloc_dictionary`   | `heloc_data_dictionary-2.xlsx` | GitHub, optional (group `heloc`)                   | -- |
 
 They are downloaded into `data/raw/` or `$REFACE_DATA/raw/` if the variable is
 set.

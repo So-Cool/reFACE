@@ -21,6 +21,12 @@ classifiers = [
 dependencies = [
   "numpy>=1.26",
   "scipy>=1.11",
+  # SciPy 1.18.0 and 1.18.1 compute wrong Cholesky factors with
+  # Apple's Accelerate
+  # (scipy.linalg.cholesky(..., lower=True) for matrices larger than 32 x 32),
+  # which breaks, e.g., scikit-learn's GaussianProcessClassifier.
+  # NOTE: remove when fixed (https://github.com/scipy/scipy/issues/26388).
+  "scipy<1.18; sys_platform == 'darwin'",
   "scikit-learn>=1.4",
   "matplotlib>=3.8",
 ]

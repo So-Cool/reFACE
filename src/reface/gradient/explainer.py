@@ -70,8 +70,25 @@ class GradientExplainer:
 
     # ------------------------------------------------------------------ #
     def probability(self, x: np.ndarray, class_index: int) -> float:
-        """Model probability of ``class_index`` at ``x``."""
-        return float(self.model.predict_proba(np.reshape(x, (1, -1)))[0, class_index])
+        """Model probability of ``class_index`` at ``x``.
+
+        Raises
+        ------
+        ValueError
+            If the model returns a probability that is not finite (e.g., NaN).
+            A NaN would otherwise spread through the gradients into the
+            trajectory or keep a search from ever meeting its stopping
+            criterion.
+        """
+        probability = float(self.model.predict_proba(np.reshape(x, (1, -1)))[0, class_index])
+        if not np.isfinite(probability):
+            raise ValueError(
+                f"The model returned the probability {probability} for class {class_index} "
+                f"at {np.ravel(x)}. Check the model; for example, scikit-learn's "
+                "GaussianProcessClassifier returns NaN on MacOS with SciPy 1.18.0--1.18.1 "
+                "(https://github.com/scipy/scipy/issues/26388)."
+            )
+        return probability
 
     def probability_gradient(self, x: np.ndarray, class_index: int) -> np.ndarray:
         """Central-difference gradient of the class probability at ``x``."""

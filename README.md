@@ -150,8 +150,8 @@ The plots they produce are placed in `figures/`.
 | `03_step_by_step`                    | The algorithm stage by stage, using the components |
 | `04_extending_reface`                | Custom density estimators, transforms and conditions |
 | `05_visualisations`                  | FACE visualisations |
-| `exploration/2019_*`                 | Exploration on German Credit, Adult, HELOC; experiments with gradient-based search |
-| `exploration/2021_*`                 | Reimplemented notebooks |
+| `06_data_exploration`                | Exploration on Adult, German Credit, HELOC, MNIST, two moon and toy data sets |
+| `07_gradient_explainer`              | Gradient-based counterfactual search prototype |
 
 To run the notebooks install the `notebook` extra and launch Jupyter Lab:
 

@@ -7,11 +7,11 @@ from reface.face.weights import (
     ConstantWeight,
     DensityWeight,
     NegLog,
-    PaperEpsilonWeight,
-    PaperKNNWeight,
+    EpsilonWeight,
+    KNNWeight,
     PlainWeight,
-    SajamaEpsilonWeight,
-    SajamaKNNWeight,
+    AltEpsilonWeight,
+    AltKNNWeight,
     WeightContext,
     as_transform,
     log_unit_ball_volume,
@@ -37,25 +37,25 @@ def test_unit_ball_volume():
 def test_paper_knn_matches_formula():
     r = 10 / (100 * math.pi)
     expected = -np.log(r / D) * D
-    assert np.allclose(PaperKNNWeight().compute(D, P, P, ctx()), expected)
+    assert np.allclose(KNNWeight().compute(D, P, P, ctx()), expected)
 
 
 def test_paper_knn_volume_dimension_one_is_mnist_weight():
     r = 10 / (100 * 2.0)  # eta_1 = 2
     expected = -D * np.log(r / D)
-    got = PaperKNNWeight(volume_dimension=1).compute(D, P, P, ctx())
+    got = KNNWeight(volume_dimension=1).compute(D, P, P, ctx())
     assert np.allclose(got, expected)
 
 
 def test_paper_epsilon_matches_formula():
     expected = -np.log(0.5**2 / D) * D
-    assert np.allclose(PaperEpsilonWeight().compute(D, P, P, ctx()), expected)
+    assert np.allclose(EpsilonWeight().compute(D, P, P, ctx()), expected)
 
 
 def test_sajama_formulas():
     c = (10 / (100 * math.pi)) ** 0.5
-    assert np.allclose(SajamaKNNWeight().compute(D, P, P, ctx()), D * -np.log(c / D**2))
-    assert np.allclose(SajamaEpsilonWeight().compute(D, P, P, ctx()), D * -np.log((0.5 / D) ** 2))
+    assert np.allclose(AltKNNWeight().compute(D, P, P, ctx()), D * -np.log(c / D**2))
+    assert np.allclose(AltEpsilonWeight().compute(D, P, P, ctx()), D * -np.log((0.5 / D) ** 2))
 
 
 def test_plain_constant_and_callable_transform():

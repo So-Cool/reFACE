@@ -49,11 +49,11 @@ def test_knn_conditions_after_selection(line_data):
     assert set(np.flatnonzero(K[2])) == {3}  # nearest were 1 and 3; 1 removed
 
 
-def test_knn_legacy_threshold_bug(line_data):
+def test_knn_edges_are_epsilon(line_data):
     X, _ = line_data
-    builder = KNNGraph(2, epsilon=10.0, has_threshold_bug=True)
-    buggy = builder.build(X, identity_weight(), ctx(X, 2, 10.0), config=FaceConf.none())
-    assert np.all(buggy[buggy != 0] == 10.0)  # every edge has the threshold as length
+    builder = KNNGraph(2, epsilon=10.0, edges_are_epsilon=True)
+    fixed_graph = builder.build(X, identity_weight(), ctx(X, 2, 10.0), config=FaceConf.none())
+    assert np.all(fixed_graph[fixed_graph != 0] == 10.0)  # every edge has the threshold as length
     fixed = builder.build(X, identity_weight(), ctx(X, 2, 10.0))
     assert set(np.flatnonzero(fixed[0])) == {1, 2}
 
@@ -72,11 +72,11 @@ def test_radius_graph_directional_conditions(line_data):
 
 
 def test_zero_egraph_distance(line_data):
-    from reface.face import SajamaEpsilonWeight
+    from reface.face import AltEpsilonWeight
 
     X, _ = line_data
     g = RadiusGraph(1.5, symmetric=True)
-    empty = g.build(X, SajamaEpsilonWeight(), ctx(X, eps=1.5), config=FaceConf.none())
+    empty = g.build(X, AltEpsilonWeight(), ctx(X, eps=1.5), config=FaceConf.none())
     assert np.count_nonzero(empty) == 0
 
 
@@ -134,8 +134,8 @@ def test_immutable_condition():
 
 
 def test_duplicate_points_have_no_nan_edges():
-    from reface.face import SajamaKNNWeight
+    from reface.face import AltKNNWeight
 
     X = np.array([[0.0, 0], [0, 0], [1, 0], [2, 0]])
-    K = KNNGraph(2).build(X, SajamaKNNWeight(), ctx(X, 2))
+    K = KNNGraph(2).build(X, AltKNNWeight(), ctx(X, 2))
     assert not np.isnan(K).any() and K[0, 1] == 0 and K[1, 0] == 0

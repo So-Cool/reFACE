@@ -77,8 +77,8 @@ def _encode_special_values(
 ) -> tuple[list[str], dict[str, np.ndarray], dict]:
     """Insert indicator columns for the special values and standardise the features.
 
-    The indicator columns of the feature at position ``p`` of the *original*
-    features are inserted at positions ``p + 1, p + 2, ...`` of the growing
+    The indicator columns of the feature at position ``p`` of the *original*.
+    Features are inserted at positions ``p + 1, p + 2, ...`` of the growing
     list of columns;
     the column order therefore drifts after the first insertion.
     """

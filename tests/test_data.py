@@ -190,7 +190,7 @@ def test_heloc_subsample():
 # Digests of the reference data arrays;
 # the code must reproduce them exactly.
 @pytest.mark.data
-def test_adult_matches_original():
+def test_adult_matches_reference():
     require_data("adult")
     adult = load_adult()
     assert adult.shape == (30162, 12)
@@ -199,7 +199,7 @@ def test_adult_matches_original():
 
 
 @pytest.mark.data
-def test_german_matches_original():
+def test_german_matches_reference():
     require_data("german_credit")
     g = load_german_credit(scale_labels=True)
     assert digest(g.X) == GERMAN_X and set(np.unique(g.y)) == {-1, 0}
@@ -207,7 +207,7 @@ def test_german_matches_original():
 
 
 @pytest.mark.data
-def test_heloc_matches_original():
+def test_heloc_matches_reference():
     require_data("heloc_data")
     assert digest(load_heloc(variant="standardised").X) == HELOC_STD
     special = load_heloc()

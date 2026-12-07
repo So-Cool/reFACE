@@ -55,11 +55,11 @@ from .graph import KNNGraph, RadiusGraph
 from .weights import (
     ConstantWeight,
     DensityWeight,
-    PaperEpsilonWeight,
-    PaperKNNWeight,
+    EpsilonWeight,
+    KNNWeight,
     PlainWeight,
-    SajamaEpsilonWeight,
-    SajamaKNNWeight,
+    AltEpsilonWeight,
+    AltKNNWeight,
 )
 
 __all__ = ["PRESETS", "preset_kwargs", "describe_preset"]
@@ -116,20 +116,20 @@ def preset_kwargs(preset: str, method: str, **overrides: Any) -> dict[str, Any]:
             k,
             knn_eps,
             conditions_before_selection=before,
-            has_threshold_bug=preset == "2019v2",
+            edges_are_epsilon=preset == "2019v2",
         )
         kwargs["edge_weight"] = {
-            "2019v1": SajamaKNNWeight(),
-            "2019v2": SajamaKNNWeight(),
-            "2020v1": PaperKNNWeight(),
+            "2019v1": AltKNNWeight(),
+            "2019v2": AltKNNWeight(),
+            "2020v1": KNNWeight(),
             "2021v1": PlainWeight(),
         }[preset]
     elif method == "egraph":
         kwargs["graph_builder"] = RadiusGraph(eps, symmetric=preset != "2020v1")
         kwargs["edge_weight"] = {
             "2019v1": ConstantWeight(),
-            "2019v2": SajamaEpsilonWeight(),
-            "2020v1": PaperEpsilonWeight(),
+            "2019v2": AltEpsilonWeight(),
+            "2020v1": EpsilonWeight(),
             "2021v1": PlainWeight(),
         }[preset]
     elif method in ("kde", "gs"):

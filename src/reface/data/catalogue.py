@@ -316,6 +316,7 @@ FILES: dict[str, DataFile] = {
 
 #: Names that stand for several files (e.g., ``python -m reface.data fetch mnist``).
 GROUPS: dict[str, tuple[str, ...]] = {
+    "german": ("german_uci", "german_credit"),
     "heloc": ("heloc_data", "heloc_dictionary"),
     "mnist": ("mnist_train_images", "mnist_train_labels"),
 }

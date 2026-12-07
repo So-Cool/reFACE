@@ -99,6 +99,7 @@ def test_groups():
         "adult",
     ]
     assert resolve_keys(["heloc"]) == ["heloc_data", "heloc_dictionary"]
+    assert resolve_keys(["german"]) == ["german_uci", "german_credit"]
     assert all(key in FILES for keys in GROUPS.values() for key in keys)
     assert not set(GROUPS) & set(FILES)  # a group name would shadow a file key
 

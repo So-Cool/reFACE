@@ -83,8 +83,8 @@ The following data sets are used by this repo:
 | Key                  | File                           | Source | Used by |
 |----------------------|--------------------------------|--------|---------|
 | `adult`              | `adult.csv`                    | UCI (converted)                                    | `2019_adult_egraph` |
-| `german_uci`         | `german.data`                  | UCI                                                | -- |
-| `german_credit`      | `german_credit_data.csv`       | UCI (converted from `german_uci`)                  | `2019_german_credit_*` |
+| `german_uci`         | `german.data`                  | UCI (group `german`)                               | -- |
+| `german_credit`      | `german_credit_data.csv`       | UCI, converted from `german_uci` (group `german`)  | `2019_german_credit_*` |
 | `mnist_train_images` | `train-images-idx3-ubyte.gz`   | Official [MNIST][mnist] mirrors (group `mnist`)    | `fig6_mnist`, `2021_mnist` |
 | `mnist_train_labels` | `train-labels-idx1-ubyte.gz`   | Official [MNIST][mnist] mirrors (group `mnist`)    | `fig6_mnist`, `2021_mnist` |
 | `heloc_data`         | `heloc_dataset_v1.csv`         | GitHub [5teffen/FICO-xML-Challenge][g-heloc] (group `heloc`) | `2019_heloc_knn` |

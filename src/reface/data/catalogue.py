@@ -15,6 +15,13 @@ Key                     File                               Downloaded from
 ``mnist_train_labels``  ``train-labels-idx1-ubyte.gz``     official MNIST mirrors
 ======================  =================================  ======================================
 
+The HELOC data set is distributed by FICO under a licence agreement;
+here, it is downloaded from a public copy of the official release
+(``5teffen/FICO-xML-Challenge`` on GitHub, pinned to a commit so that
+later changes of the repository cannot affect the data set).
+Checksums of text files ignore line endings (CRLF or LF);
+downloaded text files are stored with LF line endings.
+
 Files live in ``<data home>/raw/``, where the data home is the ``REFACE_DATA``
 environment variable or the ``data/`` folder in the repository root.
 Use ``python -m reface.data status`` to see what is missing and how to get it;
@@ -47,6 +54,7 @@ __all__ = [
     "data_home",
     "data_path",
     "sha256",
+    "digest",
     "verify",
     "fetch",
     "status",
@@ -161,6 +169,10 @@ class DataFile:
     ``"derived"`` (converted from the file ``derived_from``, which is fetched
     first if needed) or ``"manual"`` (placed by hand, see ``instructions``).
     ``convert`` turns the downloaded (or parent) bytes into the stored file.
+    ``text`` files have their line endings normalised to LF before their
+    checksum is computed (and when they are downloaded).
+    ``sha256`` is the checksum of the file :func:`fetch` produces;
+    ``also_accepted`` lists checksums of other copies that are accepted too.
     """
 
     key: str
@@ -172,6 +184,8 @@ class DataFile:
     zip_member: str | None = None
     convert: Callable[[bytes], bytes] | None = None
     derived_from: str | None = None
+    text: bool = False
+    also_accepted: tuple[str, ...] = ()
     homepage: str = ""
     instructions: str = ""
     used_by: tuple[str, ...] = field(default_factory=tuple)
@@ -180,12 +194,25 @@ class DataFile:
     def path(self) -> Path:
         return data_path(self.filename)
 
+    @property
+    def accepted(self) -> tuple[str, ...]:
+        """All accepted checksums."""
+        return (self.sha256, *self.also_accepted)
+
+
+#: A public copy of the official HELOC release, pinned to a commit.
+_HELOC_REPO = (
+    "https://raw.githubusercontent.com/5teffen/FICO-xML-Challenge/"
+    "056ca9505910db184c10d20457551ab48925e317/"
+    "xML%20Challenge%20Dataset%20and%20Data%20Dictionary/"
+)
 
 FILES: dict[str, DataFile] = {
     f.key: f
     for f in [
         DataFile(
             key="adult",
+            text=True,
             filename="adult.csv",
             sha256="99a6f1fc58e8ceb0abf2d2fbbbf6a694eebf648f542ac7af060f4e264d752410",
             description="UCI Adult (census income), training part, with a header row.",
@@ -201,6 +228,7 @@ FILES: dict[str, DataFile] = {
         ),
         DataFile(
             key="german_uci",
+            text=True,
             filename="german.data",
             sha256="b21f3d81db8071257d5ff1deaeba1fd4303b62712e6fcc9715c7a86202cb5871",
             description="UCI Statlog (German Credit Data), symbolic version.",
@@ -215,6 +243,7 @@ FILES: dict[str, DataFile] = {
         ),
         DataFile(
             key="german_credit",
+            text=True,
             filename="german_credit_data.csv",
             sha256="42be3b82a2e5073bd5ca23bce1d1c31426b78f72d20cd892f3aacaa2ba30a075",
             description="German credit with the 'Risk' target.",
@@ -229,30 +258,24 @@ FILES: dict[str, DataFile] = {
         ),
         DataFile(
             key="heloc",
+            text=True,
             filename="heloc_dataset_v1.csv",
             sha256="3ac25654f80c5ce724e2a9528e3cf3bd3f9369e44b4a5f7723eff46c330c2dfb",
             description="FICO Home Equity Line of Credit (HELOC) dataset.",
-            source="manual",
-            homepage="https://community.fico.com/s/explainable-machine-learning-challenge",
-            instructions=(
-                "The HELOC data are distributed by FICO under a licence agreement. Request "
-                "them on the FICO Explainable Machine Learning Challenge page "
-                "(https://community.fico.com/s/explainable-machine-learning-challenge), then "
-                "place 'heloc_dataset_v1.csv' at {path}."
-            ),
+            source="url",
+            urls=(_HELOC_REPO + "heloc_dataset_v1.csv",),
+            homepage="https://github.com/5teffen/FICO-xML-Challenge",
             used_by=("notebooks/post_paper/2019_heloc_knn.ipynb",),
         ),
         DataFile(
             key="heloc_dictionary",
             filename="heloc_data_dictionary-2.xlsx",
-            sha256="60887d67b108bfb0266e3bd32df011fe44847e3e6f12f7e1d6e735e4759c3770",
+            sha256="78beea047affca2d06c923c136441ffecce541ebd6bb9bbd9ca9bc26e767c983",
+            also_accepted=("60887d67b108bfb0266e3bd32df011fe44847e3e6f12f7e1d6e735e4759c3770",),
             description="Data dictionary of the HELOC dataset (optional, documentation only).",
-            source="manual",
-            homepage="https://community.fico.com/s/explainable-machine-learning-challenge",
-            instructions=(
-                "Optional. Obtained together with the HELOC data from FICO; place "
-                "'heloc_data_dictionary-2.xlsx' at {path}."
-            ),
+            source="url",
+            urls=(_HELOC_REPO + "heloc_data_dictionary-2.xlsx",),
+            homepage="https://github.com/5teffen/FICO-xML-Challenge",
         ),
         DataFile(
             key="mnist_train_images",
@@ -344,6 +367,28 @@ def sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
+def _normalise_newlines(payload: bytes) -> bytes:
+    """Replace CRLF line endings with LF."""
+    return payload.replace(b"\r\n", b"\n")
+
+
+def _payload_digest(spec: DataFile, payload: bytes) -> str:
+    if spec.text:
+        payload = _normalise_newlines(payload)
+    return hashlib.sha256(payload).hexdigest()
+
+
+def digest(key: str) -> str:
+    """SHA-256 of a local file as compared with the catalogue.
+
+    For text files the line endings are normalised to LF first.
+    """
+    spec = _get(key)
+    if spec.text:
+        return _payload_digest(spec, spec.path.read_bytes())
+    return sha256(spec.path)
+
+
 def _get(key: str) -> DataFile:
     try:
         return FILES[key]
@@ -368,10 +413,10 @@ def verify(key: str) -> Path:
     path = spec.path
     if not path.exists():
         raise MissingDataError(_missing_message(spec))
-    digest = sha256(path)
-    if digest != spec.sha256:
+    actual = digest(key)
+    if actual not in spec.accepted:
         raise ChecksumError(
-            f"{path} has SHA-256 {digest}, expected {spec.sha256}. It is not the expected file."
+            f"{path} has SHA-256 {actual}, expected {spec.sha256}. It is not the expected file."
         )
     return path
 
@@ -425,10 +470,12 @@ def fetch(key: str, force: bool = False) -> Path:
         payload = _fetch_url(spec)
     if spec.convert is not None:
         payload = spec.convert(payload)
-    digest = hashlib.sha256(payload).hexdigest()
-    if digest != spec.sha256:
+    if spec.text:
+        payload = _normalise_newlines(payload)
+    actual = _payload_digest(spec, payload)
+    if actual not in spec.accepted:
         raise ChecksumError(
-            f"The downloaded {spec.filename} has SHA-256 {digest}, expected {spec.sha256}; "
+            f"The downloaded {spec.filename} has SHA-256 {actual}, expected {spec.sha256}; "
             "the source file may have changed. It was not saved."
         )
     spec.path.parent.mkdir(parents=True, exist_ok=True)
@@ -445,6 +492,6 @@ def status() -> list[dict[str, str]]:
         if not spec.path.exists():
             state = "missing"
         else:
-            state = "ok" if sha256(spec.path) == spec.sha256 else "checksum mismatch"
+            state = "ok" if digest(key) in spec.accepted else "checksum mismatch"
         rows.append({"key": key, "file": str(spec.path), "source": spec.source, "status": state})
     return rows

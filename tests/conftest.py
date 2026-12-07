@@ -45,9 +45,9 @@ def step_model():
 
 def require_data(*keys):
     """Skip a test if raw data files are missing or differ."""
-    from reface.data.catalogue import sha256
+    from reface.data.catalogue import digest
 
     for key in keys:
         path = FILES[key].path
-        if not path.exists() or sha256(path) != FILES[key].sha256:
+        if not path.exists() or digest(key) not in FILES[key].accepted:
             pytest.skip(f"raw data '{key}' not available")

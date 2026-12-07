@@ -1,3 +1,4 @@
+import dataclasses
 import gzip
 import hashlib
 import shutil
@@ -23,6 +24,7 @@ from reface.data import (
 from reface.data.catalogue import (
     FILES,
     GROUPS,
+    ChecksumError,
     MissingDataError,
     adult_from_uci,
     fetch,
@@ -114,6 +116,44 @@ def test_missing_file_message(tmp_path, monkeypatch):
         "mnist_train_labels",
     }
     assert not any(spec.source == "kaggle" for spec in FILES.values())
+    assert all(spec.source != "manual" for spec in FILES.values())
+
+
+def _fake_file(monkeypatch, tmp_path, content, **fields):
+    """Register a catalogue entry for a local file with the given content."""
+    monkeypatch.setenv("REFACE_DATA", str(tmp_path))
+    spec = dataclasses.replace(FILES["heloc"], key="fake", filename="fake.csv", **fields)
+    monkeypatch.setitem(FILES, "fake", spec)
+    spec.path.parent.mkdir(parents=True, exist_ok=True)
+    spec.path.write_bytes(content)
+    return spec
+
+
+def test_text_checksum_ignores_line_endings(monkeypatch, tmp_path):
+    content = b"a,b\n1,2\n"
+    reference = hashlib.sha256(content).hexdigest()
+    _fake_file(monkeypatch, tmp_path, content.replace(b"\n", b"\r\n"), sha256=reference, text=True)
+    assert verify("fake")
+    assert next(row for row in status() if row["key"] == "fake")["status"] == "ok"
+    _fake_file(monkeypatch, tmp_path, content.replace(b"\n", b"\r\n"), sha256=reference, text=False)
+    with pytest.raises(ChecksumError):
+        verify("fake")
+
+
+def test_also_accepted_checksums(monkeypatch, tmp_path):
+    original, copy = b"original", b"re-saved copy"
+    _fake_file(
+        monkeypatch,
+        tmp_path,
+        original,
+        sha256=hashlib.sha256(copy).hexdigest(),
+        also_accepted=(hashlib.sha256(original).hexdigest(),),
+        text=False,
+    )
+    assert verify("fake")
+    _fake_file(monkeypatch, tmp_path, b"something else", text=False)
+    with pytest.raises(ChecksumError):
+        verify("fake")
 
 
 def test_heloc_subsample():
@@ -145,6 +185,18 @@ def test_heloc_matches_original():
     assert digest(load_heloc(variant="standardised").X) == HELOC_STD
     special = load_heloc()
     assert special.X.shape == (10459, 57) and digest(special.X) == HELOC_SPECIAL
+
+
+@pytest.mark.data
+def test_heloc_with_crlf_line_endings(tmp_path, monkeypatch):
+    """A HELOC copy with Windows line endings (as on GitHub) verifies and loads identically."""
+    require_data("heloc")
+    content = FILES["heloc"].path.read_bytes()
+    monkeypatch.setenv("REFACE_DATA", str(tmp_path))
+    FILES["heloc"].path.parent.mkdir(parents=True)
+    FILES["heloc"].path.write_bytes(content.replace(b"\n", b"\r\n"))
+    assert verify("heloc")
+    assert digest(load_heloc(variant="standardised").X) == HELOC_STD
 
 
 @pytest.mark.data

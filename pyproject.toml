@@ -28,7 +28,6 @@ dependencies = [
 
 [project.optional-dependencies]
 torch = ["torch>=2.5"]  # CPU-only build, see [tool.uv.sources]
-kaggle = ["kaggle>=1.6"]
 notebook = ["jupyterlab>=4.2"]
 
 [project.urls]

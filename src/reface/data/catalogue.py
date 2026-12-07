@@ -3,21 +3,24 @@
 Data sets are not distributed with reface.
 Every file is identified by the SHA-256 checksum to guarantee reproducibility.
 
-=====================  =================================  ======================================
-Key                    File                               Downloaded from                       
-=====================  =================================  ======================================
-``adult``              ``adult.csv``                      UCI (converted)                       
-``german_uci``         ``german.data``                    UCI                                   
-``german_credit``      ``german_credit_data.csv``         UCI (converted)                       
-``heloc``              ``heloc_dataset_v1.csv``           5teffen/FICO-xML-Challenge            
-``heloc_dictionary``   ``heloc_data_dictionary-2.xlsx``   5teffen/FICO-xML-Challenge (optional) 
-``mnist_train``        ``mnist_train.csv``                scikit-learn (converted)              
-=====================  =================================  ======================================
+======================  =================================  ======================================
+Key                     File                               Downloaded from
+======================  =================================  ======================================
+``adult``               ``adult.csv``                      UCI (converted)
+``german_uci``          ``german.data``                    UCI
+``german_credit``       ``german_credit_data.csv``         UCI (converted from ``german_uci``)
+``heloc``               ``heloc_dataset_v1.csv``           5teffen/FICO-xML-Challenge
+``heloc_dictionary``    ``heloc_data_dictionary-2.xlsx``   5teffen/FICO-xML-Challenge (optional)
+``mnist_train_images``  ``train-images-idx3-ubyte.gz``     official MNIST mirrors
+``mnist_train_labels``  ``train-labels-idx1-ubyte.gz``     official MNIST mirrors
+======================  =================================  ======================================
 
 Files live in ``<data home>/raw/``, where the data home is the ``REFACE_DATA``
 environment variable or the ``data/`` folder in the repository root.
 Use ``python -m reface.data status`` to see what is missing and how to get it;
 use ``python -m reface.data fetch`` to download the data sets.
+Groups of files can be addressed by a single name (see :data:`GROUPS`), e.g.,
+``python -m reface.data fetch mnist``.
 """
 
 from __future__ import annotations
@@ -29,13 +32,15 @@ import shutil
 import tempfile
 import urllib.request
 import zipfile
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 
 __all__ = [
     "DataFile",
     "FILES",
+    "GROUPS",
+    "resolve_keys",
     "MissingDataError",
     "ChecksumError",
     "project_root",
@@ -46,6 +51,7 @@ __all__ = [
     "fetch",
     "status",
     "adult_from_uci",
+    "german_from_uci",
 ]
 
 _USER_AGENT = "reFACE (https://github.com/) data fetcher"
@@ -82,22 +88,93 @@ def adult_from_uci(raw: bytes) -> bytes:
     return ("\n".join(lines) + "\n").encode("ascii")
 
 
+#: Codes of ``german.data`` mapped to the values of the Kaggle German credit file.
+_GERMAN_SEX = {"A91": "male", "A92": "female", "A93": "male", "A94": "male", "A95": "female"}
+_GERMAN_JOB = {"A171": "0", "A172": "1", "A173": "2", "A174": "3"}
+_GERMAN_HOUSING = {"A151": "rent", "A152": "own", "A153": "free"}
+_GERMAN_SAVING = {
+    "A61": "little",
+    "A62": "moderate",
+    "A63": "quite rich",
+    "A64": "rich",
+    "A65": "NA",
+}
+_GERMAN_CHECKING = {"A11": "little", "A12": "moderate", "A13": "rich", "A14": "NA"}
+_GERMAN_PURPOSE = {
+    "A40": "car",  # car (new)
+    "A41": "car",  # car (used)
+    "A42": "furniture/equipment",
+    "A43": "radio/TV",
+    "A44": "domestic appliances",
+    "A45": "repairs",
+    "A46": "education",
+    "A47": "vacation/others",  # vacation (does not occur in the data)
+    "A48": "education",  # retraining
+    "A49": "business",
+    "A410": "vacation/others",  # others
+}
+_GERMAN_RISK = {"1": "good", "2": "bad"}
+
+
+def german_from_uci(raw: bytes) -> bytes:
+    """Convert UCI's ``german.data`` into ``german_credit_data.csv``.
+
+    The output is a pandas-style index column followed by ``Age, Sex, Job,
+    Housing, Saving accounts, Checking account, Credit amount, Duration,
+    Purpose, Risk``, decoded from the UCI attribute codes.
+    ``Sex`` is derived from the personal status (A91, A93 and A94 are male),
+    purpose A48 (retraining) is reported as ``education`` and
+    the missing saving and checking accounts (A65, A14) become ``NA``.
+    """
+    lines = [
+        ",Age,Sex,Job,Housing,Saving accounts,Checking account,Credit amount,Duration,Purpose,Risk"
+    ]
+    for index, line in enumerate(raw.decode("ascii").splitlines()):
+        if not line.strip():
+            continue
+        f = line.split()
+        lines.append(
+            ",".join(
+                [
+                    str(index),
+                    f[12],  # age
+                    _GERMAN_SEX[f[8]],  # personal status and sex
+                    _GERMAN_JOB[f[16]],
+                    _GERMAN_HOUSING[f[14]],
+                    _GERMAN_SAVING[f[5]],
+                    _GERMAN_CHECKING[f[0]],
+                    f[4],  # credit amount
+                    f[1],  # duration
+                    _GERMAN_PURPOSE[f[3]],
+                    _GERMAN_RISK[f[20]],
+                ]
+            )
+        )
+    return ("\n".join(lines) + "\n").encode("ascii")
+
+
 @dataclass(frozen=True)
 class DataFile:
-    """A data file used by the experiments."""
+    """A data file used by the experiments.
+
+    ``source`` is ``"url"`` (downloaded from ``urls``, tried in order),
+    ``"derived"`` (converted from the file ``derived_from``, which is fetched
+    first if needed) or ``"manual"`` (placed by hand, see ``instructions``).
+    ``convert`` turns the downloaded (or parent) bytes into the stored file.
+    """
 
     key: str
     filename: str
     sha256: str
     description: str
-    source: str  # "url"
+    source: str
     urls: tuple[str, ...] = ()
     zip_member: str | None = None
     convert: Callable[[bytes], bytes] | None = None
+    derived_from: str | None = None
     homepage: str = ""
     instructions: str = ""
     used_by: tuple[str, ...] = field(default_factory=tuple)
-    kaggle_dataset: str | None = None
 
     @property
     def path(self) -> Path:
@@ -140,19 +217,11 @@ FILES: dict[str, DataFile] = {
             key="german_credit",
             filename="german_credit_data.csv",
             sha256="42be3b82a2e5073bd5ca23bce1d1c31426b78f72d20cd892f3aacaa2ba30a075",
-            description="German Credit Risk with the 'Risk' target.",
-            source="kaggle",
-            kaggle_dataset="kabure/german-credit-data-with-risk",
-            homepage="https://www.kaggle.com/datasets/kabure/german-credit-data-with-risk",
-            instructions=(
-                "Download 'german_credit_data.csv' from "
-                "https://www.kaggle.com/datasets/kabure/german-credit-data-with-risk "
-                "(a free Kaggle account is required), unzip it if needed, and place it at "
-                "{path}. Alternatively install the 'kaggle' extra, configure "
-                "~/.kaggle/kaggle.json and run `python -m reface.data fetch german_credit`. "
-                "Note: after processing, this data set is equivalent to the "
-                "kabure/german-credit-data-with-risk Kaggle version."
-            ),
+            description="German credit with the 'Risk' target.",
+            source="derived",
+            derived_from="german_uci",
+            convert=german_from_uci,
+            homepage="https://archive.ics.uci.edu/dataset/144/statlog+german+credit+data",
             used_by=(
                 "notebooks/post_paper/2019_german_credit_kde.ipynb",
                 "notebooks/post_paper/2019_german_credit_knn.ipynb",
@@ -186,22 +255,34 @@ FILES: dict[str, DataFile] = {
             ),
         ),
         DataFile(
-            key="mnist_train",
-            filename="mnist_train.csv",
-            sha256="06e64b0bf65de89c522348319ce5f63f43fb1cb40e1ce3c2ff43c1d3b8a0e14c",
-            description="MNIST training set as CSV with a header row (Kaggle, oddrationale).",
-            source="kaggle",
-            kaggle_dataset="oddrationale/mnist-in-csv",
-            homepage="https://www.kaggle.com/datasets/oddrationale/mnist-in-csv",
-            instructions=(
-                "Download 'mnist_train.csv' from "
-                "https://www.kaggle.com/datasets/oddrationale/mnist-in-csv "
-                "(a free Kaggle account is required), unzip it if needed, and place it at "
-                "{path}. Alternatively install the 'kaggle' extra, configure "
-                "~/.kaggle/kaggle.json and run `python -m reface.data fetch mnist_train`. "
-                "Note: after processing, this data set is equivalent to the "
-                "oddrationale/mnist-in-csv Kaggle version."
+            key="mnist_train_images",
+            filename="train-images-idx3-ubyte.gz",
+            sha256="440fcabf73cc546fa21475e81ea370265605f56be210a4024d2ca8f203523609",
+            description="Official MNIST training set images (IDX format, gzip-compressed).",
+            source="url",
+            urls=(
+                "https://storage.googleapis.com/cvdf-datasets/mnist/train-images-idx3-ubyte.gz",
+                "https://ossci-datasets.s3.amazonaws.com/mnist/train-images-idx3-ubyte.gz",
+                "https://yann.lecun.com/exdb/mnist/train-images-idx3-ubyte.gz",
             ),
+            homepage="https://yann.lecun.com/exdb/mnist/",
+            used_by=(
+                "notebooks/paper/fig6_mnist.ipynb",
+                "notebooks/post_paper/2021_mnist.ipynb",
+            ),
+        ),
+        DataFile(
+            key="mnist_train_labels",
+            filename="train-labels-idx1-ubyte.gz",
+            sha256="3552534a0a558bbed6aed32b30c495cca23d567ec52cac8be1a0730e8010255c",
+            description="Official MNIST training set labels (IDX format, gzip-compressed).",
+            source="url",
+            urls=(
+                "https://storage.googleapis.com/cvdf-datasets/mnist/train-labels-idx1-ubyte.gz",
+                "https://ossci-datasets.s3.amazonaws.com/mnist/train-labels-idx1-ubyte.gz",
+                "https://yann.lecun.com/exdb/mnist/train-labels-idx1-ubyte.gz",
+            ),
+            homepage="https://yann.lecun.com/exdb/mnist/",
             used_by=(
                 "notebooks/paper/fig6_mnist.ipynb",
                 "notebooks/post_paper/2021_mnist.ipynb",
@@ -209,6 +290,21 @@ FILES: dict[str, DataFile] = {
         ),
     ]
 }
+
+#: Names that stand for several files (e.g., ``python -m reface.data fetch mnist``).
+GROUPS: dict[str, tuple[str, ...]] = {
+    "mnist": ("mnist_train_images", "mnist_train_labels"),
+}
+
+
+def resolve_keys(keys: Iterable[str]) -> list[str]:
+    """Expand group names (see :data:`GROUPS`) into file keys, keeping order."""
+    resolved: list[str] = []
+    for key in keys:
+        for item in GROUPS.get(key, (key,)):
+            if item not in resolved:
+                resolved.append(item)
+    return resolved
 
 
 # --------------------------------------------------------------------------- #
@@ -252,7 +348,10 @@ def _get(key: str) -> DataFile:
     try:
         return FILES[key]
     except KeyError:
-        raise KeyError(f"Unknown data file {key!r}; choose one of {sorted(FILES)}.") from None
+        raise KeyError(
+            f"Unknown data file {key!r}; choose one of {sorted(FILES)} or a group "
+            f"from {sorted(GROUPS)}."
+        ) from None
 
 
 def verify(key: str) -> Path:
@@ -278,7 +377,7 @@ def verify(key: str) -> Path:
 
 
 def _missing_message(spec: DataFile) -> str:
-    if spec.source == "url":
+    if spec.source in ("url", "derived"):
         how = f"Run `python -m reface.data fetch {spec.key}` to download it from {spec.homepage}."
     else:
         how = spec.instructions.format(path=spec.path)
@@ -308,37 +407,11 @@ def _fetch_url(spec: DataFile) -> bytes:
     )
 
 
-def _fetch_kaggle(spec: DataFile) -> bytes:
-    try:
-        from kaggle.api.kaggle_api_extended import KaggleApi
-    except ImportError as error:  # pragma: no cover - optional dependency
-        raise MissingDataError(
-            "The Kaggle API is not installed (`uv sync --extra kaggle`). "
-            + spec.instructions.format(path=spec.path)
-        ) from error
-    api = KaggleApi()
-    api.authenticate()
-    with tempfile.TemporaryDirectory() as tmp:
-        api.dataset_download_file(
-            spec.kaggle_dataset, spec.filename, path=tmp, force=True, quiet=True
-        )
-        plain = Path(tmp) / spec.filename
-        zipped = Path(tmp) / (spec.filename + ".zip")
-        if zipped.exists():
-            with zipfile.ZipFile(zipped) as archive:
-                return archive.read(spec.filename)
-        if plain.exists():
-            return plain.read_bytes()
-        archives = list(Path(tmp).glob("*.zip"))
-        if archives:
-            with zipfile.ZipFile(archives[0]) as archive:
-                return archive.read(spec.filename)
-    raise MissingDataError(f"The Kaggle download of {spec.filename} produced no file.")
-
-
 def fetch(key: str, force: bool = False) -> Path:
     """Download a file, verify it and return its path.
 
+    A derived file is converted from its parent file, which is downloaded
+    first if it is not available locally.
     A :class:`MissingDataError` with instructions is raised if a file is missing.
     """
     spec = _get(key)
@@ -346,14 +419,17 @@ def fetch(key: str, force: bool = False) -> Path:
         return verify(key)
     if spec.source == "manual":
         raise MissingDataError(_missing_message(spec))
-    payload = _fetch_url(spec) if spec.source == "url" else _fetch_kaggle(spec)
+    if spec.source == "derived":
+        payload = fetch(spec.derived_from).read_bytes()
+    else:
+        payload = _fetch_url(spec)
     if spec.convert is not None:
         payload = spec.convert(payload)
     digest = hashlib.sha256(payload).hexdigest()
     if digest != spec.sha256:
         raise ChecksumError(
             f"The downloaded {spec.filename} has SHA-256 {digest}, expected {spec.sha256}; "
-            "the upstream file may have changed. It was not saved."
+            "the source file may have changed. It was not saved."
         )
     spec.path.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile(dir=spec.path.parent, delete=False) as tmp:

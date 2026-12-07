@@ -9,9 +9,10 @@ are obtain from;
 from .adult import load_adult
 from .german import GermanCredit, load_german_credit, load_german_uci
 from .heloc import Heloc, heloc_subsample, load_heloc
-from .mnist import MnistSubset, load_mnist_subset, load_mnist_train
+from .mnist import MnistSubset, load_mnist_subset, load_mnist_train, read_idx
 from .catalogue import (
     FILES,
+    GROUPS,
     ChecksumError,
     DataFile,
     MissingDataError,
@@ -19,6 +20,7 @@ from .catalogue import (
     data_path,
     fetch,
     project_root,
+    resolve_keys,
     status,
     verify,
 )
@@ -33,12 +35,14 @@ from .synthetic import (
 
 __all__ = [
     "FILES",
+    "GROUPS",
     "DataFile",
     "MissingDataError",
     "ChecksumError",
     "data_home",
     "data_path",
     "project_root",
+    "resolve_keys",
     "fetch",
     "verify",
     "status",
@@ -52,6 +56,7 @@ __all__ = [
     "MnistSubset",
     "load_mnist_train",
     "load_mnist_subset",
+    "read_idx",
     "TOY_SUBJECT",
     "TOY_TARGETS",
     "make_toy1_data",

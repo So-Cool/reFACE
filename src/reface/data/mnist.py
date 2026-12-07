@@ -2,29 +2,61 @@
 
 from __future__ import annotations
 
+import gzip
 from dataclasses import dataclass
+from pathlib import Path
 
 import numpy as np
-import pandas as pd
 
 from .catalogue import verify
 
-__all__ = ["MnistSubset", "load_mnist_train", "load_mnist_subset"]
+__all__ = ["MnistSubset", "read_idx", "load_mnist_train", "load_mnist_subset"]
+
+#: IDX data-type codes (third byte of the magic number) and their NumPy types.
+_IDX_TYPES = {
+    0x08: np.dtype(np.uint8),
+    0x09: np.dtype(np.int8),
+    0x0B: np.dtype(">i2"),
+    0x0C: np.dtype(">i4"),
+    0x0D: np.dtype(">f4"),
+    0x0E: np.dtype(">f8"),
+}
 
 
-def load_mnist_train(path=None) -> tuple[np.ndarray, np.ndarray]:
-    """Load ``mnist_train.csv``; return raw pixels ``(60000, 784)`` and labels.
+def read_idx(path: str | Path) -> np.ndarray:
+    """Read an IDX file (optionally gzip-compressed, by its ``.gz`` suffix).
 
+    The IDX format starts with a magic number (two zero bytes, a data-type
+    code and the number of dimensions), followed by the size of every
+    dimension as a big-endian 32-bit integer and the data in row-major order.
+    """
+    path = Path(path)
+    opener = gzip.open if path.suffix == ".gz" else open
+    with opener(path, "rb") as handle:
+        payload = handle.read()
+    if len(payload) < 4 or payload[:2] != b"\x00\x00" or payload[2] not in _IDX_TYPES:
+        raise ValueError(f"{path} is not an IDX file.")
+    dtype, ndim = _IDX_TYPES[payload[2]], payload[3]
+    shape = tuple(int(n) for n in np.frombuffer(payload, ">u4", count=ndim, offset=4))
+    data = np.frombuffer(payload, dtype, offset=4 + 4 * ndim)
+    if data.size != int(np.prod(shape)):
+        raise ValueError(f"{path} holds {data.size} values; its header announces {shape}.")
+    return data.reshape(shape)
+
+
+def load_mnist_train(images_path=None, labels_path=None) -> tuple[np.ndarray, np.ndarray]:
+    """Load the official MNIST training set; return raw pixels ``(60000, 784)`` and labels.
+
+    Pixels (0-255) and labels are returned as floats.
     The rows are in the official MNIST order
     (the first 50,000 equal the training part of Nielsen's ``mnist.pkl.gz``).
-    The function handles the CSV file with and without its header.
     """
-    path = verify("mnist_train") if path is None else path
-    with open(path) as handle:
-        first = handle.readline()
-    header = 0 if first.startswith("label") else None
-    data = pd.read_csv(path, header=header).to_numpy(dtype=float)
-    return data[:, 1:], data[:, 0]
+    images_path = verify("mnist_train_images") if images_path is None else images_path
+    labels_path = verify("mnist_train_labels") if labels_path is None else labels_path
+    images, labels = read_idx(images_path), read_idx(labels_path)
+    if images.shape[0] != labels.shape[0]:
+        raise ValueError(f"{images.shape[0]} images but {labels.shape[0]} labels.")
+    return images.reshape(images.shape[0], -1).astype(float), labels.astype(float)
 
 
 @dataclass
@@ -45,7 +77,8 @@ def load_mnist_subset(
     digits: tuple[int, int] = (0, 8),
     n_per_digit: int = 1000,
     order: str = "default",
-    path=None,
+    images_path=None,
+    labels_path=None,
 ) -> MnistSubset:
     """The first ``n_per_digit`` scaled images of two digits.
 
@@ -56,9 +89,11 @@ def load_mnist_subset(
     order
         ``"default"`` orders rows based on the iteration order of a Python set
         of integers;
-        ``"sorted"`` orders rows as in the CSV file.
+        ``"sorted"`` orders rows as in the MNIST training set.
+    images_path, labels_path
+        IDX files to read instead of the catalogued ones.
     """
-    pixels, labels = load_mnist_train(path)
+    pixels, labels = load_mnist_train(images_path, labels_path)
     images = pixels * (0.99 / 255) + 0.01
     first = np.flatnonzero(labels == digits[0])[:n_per_digit]
     second = np.flatnonzero(labels == digits[1])[:n_per_digit]

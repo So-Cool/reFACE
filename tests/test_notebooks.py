@@ -10,8 +10,8 @@ from conftest import require_data
 
 ROOT = Path(__file__).resolve().parents[1] / "notebooks"
 NEEDS = {
-    "paper/fig6_mnist.ipynb": ["mnist_train"],
-    "post_paper/2021_mnist.ipynb": ["mnist_train"],
+    "paper/fig6_mnist.ipynb": ["mnist_train_images", "mnist_train_labels"],
+    "post_paper/2021_mnist.ipynb": ["mnist_train_images", "mnist_train_labels"],
     "post_paper/2019_german_credit_kde.ipynb": ["german_credit"],
     "post_paper/2019_german_credit_knn.ipynb": ["german_credit"],
     "post_paper/2019_adult_egraph.ipynb": ["adult"],

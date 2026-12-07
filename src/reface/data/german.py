@@ -43,7 +43,10 @@ class GermanCredit:
 def load_german_credit(
     path=None, scale: bool = True, scale_labels: bool = False
 ) -> GermanCredit:
-    """Load the Kaggle German credit data.
+    """Load the German credit data.
+
+    ``german_credit_data.csv`` is built from UCI's ``german.data``
+    (see :func:`reface.data.catalogue.german_from_uci`).
 
     Missing values become the category ``'na'``;
     text columns are label encoded.

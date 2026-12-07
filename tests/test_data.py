@@ -1,4 +1,6 @@
+import gzip
 import hashlib
+import shutil
 
 import numpy as np
 import pytest
@@ -6,6 +8,7 @@ from conftest import require_data
 
 from reface.data import (
     TOY_SUBJECT,
+    catalogue,
     heloc_subsample,
     load_adult,
     load_german_credit,
@@ -15,8 +18,19 @@ from reface.data import (
     make_toy1_data,
     make_toy2_data,
     make_two_moons_data,
+    read_idx,
 )
-from reface.data.catalogue import FILES, MissingDataError, adult_from_uci, status, verify
+from reface.data.catalogue import (
+    FILES,
+    GROUPS,
+    MissingDataError,
+    adult_from_uci,
+    fetch,
+    german_from_uci,
+    resolve_keys,
+    status,
+    verify,
+)
 
 
 def digest(array, decimals=10):
@@ -49,9 +63,45 @@ def test_adult_conversion():
     )
 
 
+def test_german_conversion():
+    uci = (
+        b"A11 6 A34 A43 1169 A65 A75 4 A93 A101 4 A121 67 A143 A152 2 A173 1 A192 A201 1\n"
+        b"A14 12 A32 A48 932 A61 A74 3 A92 A101 2 A121 39 A143 A152 1 A172 1 A191 A201 2\n"
+    )
+    out = german_from_uci(uci).decode().splitlines()
+    assert out[0] == (
+        ",Age,Sex,Job,Housing,Saving accounts,Checking account,Credit amount,Duration,Purpose,Risk"
+    )
+    assert out[1] == "0,67,male,2,own,NA,little,1169,6,radio/TV,good"
+    assert out[2] == "1,39,female,1,own,little,NA,932,12,education,bad"  # A48 -> education
+
+
+def test_read_idx(tmp_path):
+    images = np.arange(2 * 3 * 4, dtype=np.uint8).reshape(2, 3, 4)
+    header = bytes([0, 0, 0x08, 3]) + np.array([2, 3, 4], ">u4").tobytes()
+    with gzip.open(tmp_path / "images.gz", "wb") as handle:
+        handle.write(header + images.tobytes())
+    assert np.array_equal(read_idx(tmp_path / "images.gz"), images)
+    (tmp_path / "broken").write_bytes(header + images.tobytes()[:-1])
+    with pytest.raises(ValueError, match="announces"):
+        read_idx(tmp_path / "broken")
+    (tmp_path / "text").write_bytes(b"not an idx file")
+    with pytest.raises(ValueError, match="not an IDX file"):
+        read_idx(tmp_path / "text")
+
+
+def test_groups():
+    assert resolve_keys(["mnist", "adult", "mnist_train_labels"]) == [
+        "mnist_train_images",
+        "mnist_train_labels",
+        "adult",
+    ]
+    assert all(key in FILES for keys in GROUPS.values() for key in keys)
+
+
 def test_missing_file_message(tmp_path, monkeypatch):
     monkeypatch.setenv("REFACE_DATA", str(tmp_path))
-    with pytest.raises(MissingDataError, match="kaggle"):
+    with pytest.raises(MissingDataError, match="fetch german_credit"):
         verify("german_credit")
     assert {row["status"] for row in status()} == {"missing"}
     assert set(FILES) == {
@@ -60,8 +110,10 @@ def test_missing_file_message(tmp_path, monkeypatch):
         "german_credit",
         "heloc",
         "heloc_dictionary",
-        "mnist_train",
+        "mnist_train_images",
+        "mnist_train_labels",
     }
+    assert not any(spec.source == "kaggle" for spec in FILES.values())
 
 
 def test_heloc_subsample():
@@ -96,8 +148,39 @@ def test_heloc_matches_original():
 
 
 @pytest.mark.data
+def test_german_derived_from_uci(tmp_path, monkeypatch):
+    """german_credit is converted from a local german.data without downloading."""
+    require_data("german_uci")
+    source = FILES["german_uci"].path
+    monkeypatch.setenv("REFACE_DATA", str(tmp_path))
+    FILES["german_uci"].path.parent.mkdir(parents=True)
+    shutil.copy(source, FILES["german_uci"].path)
+
+    def offline(url):
+        raise AssertionError(f"unexpected download of {url}")
+
+    monkeypatch.setattr(catalogue, "_download", offline)
+    path = fetch("german_credit")
+    assert catalogue.sha256(path) == FILES["german_credit"].sha256
+
+
+@pytest.mark.data
+def test_mnist_matches_kaggle():
+    """The official IDX files hold exactly the Kaggle oddrationale/mnist-in-csv data.
+
+    MNIST_KAGGLE is the SHA-256 of the Kaggle CSV's content as a uint8 array
+    (label followed by the 784 pixels of every row).
+    """
+    require_data("mnist_train_images", "mnist_train_labels")
+    images = read_idx(FILES["mnist_train_images"].path).reshape(60000, -1)
+    labels = read_idx(FILES["mnist_train_labels"].path)
+    content = np.column_stack([labels, images]).astype(np.uint8)
+    assert hashlib.sha256(content.tobytes()).hexdigest() == MNIST_KAGGLE
+
+
+@pytest.mark.data
 def test_mnist_default_order():
-    require_data("mnist_train")
+    require_data("mnist_train_images", "mnist_train_labels")
     d = load_mnist_subset()
     assert d.X.shape == (2000, 784) and d.y.sum() == 1000
     assert list(d.source_rows[:5]) == [1, 8193, 4100, 8197, 4103]
@@ -108,3 +191,4 @@ ADULT = "defa12c8d4207124"
 GERMAN_X = "381b1afd7f9434a0"
 HELOC_STD = "fa8ae9f0ca591761"
 HELOC_SPECIAL = "ae655ff56390c42b"
+MNIST_KAGGLE = "baedb0edd00a28e97b281c967f6c7514bedfea1d17b30334caccd6ec0d75cf98"

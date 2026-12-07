@@ -29,13 +29,12 @@ versions 3.11, 3.12 and 3.13 are supported.
 uv sync --all-extras
 ```
 
-There are three optional extras:
+There are two optional extras:
 
 * `notebook` installs Jupyter Lab to allow running the notebooks provided in
   the [`notebooks/`](notebooks) directory.
 * `torch` installs PyTorch, which is used by FACE's example neural network and
   a counterfactual baseline.
-* `kaggle` installs the Kaggle API to download Kaggle-hosted data.
 
 ## Quick start
 
@@ -75,19 +74,21 @@ The following commands are available to manage the data sets:
 ```sh
 uv run python -m reface.data status        # show download status and target dir
 uv run python -m reface.data fetch adult   # download (and convert) data set
+uv run python -m reface.data fetch mnist   # download a group of files
 uv run python -m reface.data fetch         # downloaded all data sets
 ```
 
 The following data sets are used by this repo:
 
-| Key                | File                           | Source | Used by |
-|--------------------|--------------------------------|--------|---------|
-| `adult`            | `adult.csv`                    | UCI                                                  | `2019_adult_egraph` |
-| `german_uci`       | `german.data`                  | UCI                                                  | -- |
-| `german_credit`    | `german_credit_data.csv`       | Kaggle [`kabure/german-credit-data-with-risk`][k-gc] | `2019_german_credit_*` |
-| `mnist_train`      | `mnist_train.csv`              | Kaggle [`oddrationale/mnist-in-csv`][k-mnist]        | `fig6_mnist`, `2021_mnist` |
-| `heloc`            | `heloc_dataset_v1.csv`         | GitHub [5teffen/FICO-xML-Challenge][g-heloc]         | `2019_heloc_knn` |
-| `heloc_dictionary` | `heloc_data_dictionary-2.xlsx` | GitHub (optional)                                    | -- |
+| Key                  | File                           | Source | Used by |
+|----------------------|--------------------------------|--------|---------|
+| `adult`              | `adult.csv`                    | UCI (converted)                                    | `2019_adult_egraph` |
+| `german_uci`         | `german.data`                  | UCI                                                | -- |
+| `german_credit`      | `german_credit_data.csv`       | UCI (converted from `german_uci`)                  | `2019_german_credit_*` |
+| `mnist_train_images` | `train-images-idx3-ubyte.gz`   | Official [MNIST][mnist] mirrors (group `mnist`)    | `fig6_mnist`, `2021_mnist` |
+| `mnist_train_labels` | `train-labels-idx1-ubyte.gz`   | Official [MNIST][mnist] mirrors (group `mnist`)    | `fig6_mnist`, `2021_mnist` |
+| `heloc`              | `heloc_dataset_v1.csv`         | GitHub [5teffen/FICO-xML-Challenge][g-heloc]       | `2019_heloc_knn` |
+| `heloc_dictionary`   | `heloc_data_dictionary-2.xlsx` | GitHub (optional)                                  | -- |
 
 They are downloaded into `data/raw/` or `$REFACE_DATA/raw/` if the variable is
 set.
@@ -187,7 +188,6 @@ uv run jupyter lab
 
 [face]: https://doi.org/10.1145/3375627.3375850
 [uv]: https://docs.astral.sh/uv/
-[k-gc]: https://www.kaggle.com/datasets/kabure/german-credit-data-with-risk
-[k-mnist]: https://www.kaggle.com/datasets/oddrationale/mnist-in-csv
+[mnist]: https://yann.lecun.com/exdb/mnist/
 [g-heloc]: https://github.com/5teffen/FICO-xML-Challenge
 [w]: https://doi.org/10.2139/ssrn.3063289

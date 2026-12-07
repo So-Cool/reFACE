@@ -143,15 +143,15 @@ Additionally, there are various FACE configurations exposed by
 Notebooks -- available in `notebooks/` -- are committed without outputs.
 The plots they produce are placed in `figures/`.
 
-| Notebook                                      | Contents |
-|-----------------------------------------------|----------|
-| `examples/01_quickstart`                      | Explaining an instance; presets; configuration switches |
-| `examples/02_feasibility_and_personalisation` | Feasibility conditions, per-user constraints |
-| `examples/03_step_by_step`                    | The algorithm stage by stage, using the components |
-| `examples/04_extending_reface`                | Custom density estimators, transforms and conditions |
-| `reference/fig1_motivation` ... `fig6_mnist`  | FACE plots |
-| `exploration/2019_*`                          | Exploration on German Credit, Adult, HELOC; experiments with gradient-based search |
-| `exploration/2021_*`                          | Reimplemented notebooks |
+| Notebook                             | Contents |
+|--------------------------------------|----------|
+| `01_quickstart`                      | Explaining an instance; presets; configuration switches |
+| `02_feasibility_and_personalisation` | Feasibility conditions, per-user constraints |
+| `03_step_by_step`                    | The algorithm stage by stage, using the components |
+| `04_extending_reface`                | Custom density estimators, transforms and conditions |
+| `05_visualisations`                  | FACE visualisations |
+| `exploration/2019_*`                 | Exploration on German Credit, Adult, HELOC; experiments with gradient-based search |
+| `exploration/2021_*`                 | Reimplemented notebooks |
 
 To run the notebooks install the `notebook` extra and launch Jupyter Lab:
 
@@ -165,9 +165,9 @@ uv run jupyter lab
 * `uv run ruff check .` to lint the code;
 * `uv run ruff format --check .` to check the code format
   (`uv run ruff format .` to format it);
-* `uv run nbstripout --verify notebooks/*/*.ipynb` to verify that the notebooks
+* `uv run nbstripout --verify notebooks/*.ipynb` to verify that the notebooks
   do not have output cells
-  (`uv run nbstripout notebooks/*/*.ipynb` to strip them);
+  (`uv run nbstripout notebooks/*.ipynb` to strip them);
 * `uv run pytest` to run code tests
   (tests that need data sets are skipped unless the data are downloaded with
   `uv run python -m reface.data fetch` first);

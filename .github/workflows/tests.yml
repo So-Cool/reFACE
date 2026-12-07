@@ -28,7 +28,7 @@ jobs:
       - name: Strip notebooks of outputs
         run: |
           uv run --locked --only-group dev \
-            nbstripout --verify notebooks/*/*.ipynb
+            nbstripout --verify notebooks/*.ipynb
 
   # Download the data sets and cache them (keyed by catalogue.py);
   # every file is verified against its checksum before it is used later.

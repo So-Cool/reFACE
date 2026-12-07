@@ -290,7 +290,7 @@ FILES: dict[str, DataFile] = {
             ),
             homepage="https://yann.lecun.com/exdb/mnist/",
             used_by=(
-                "notebooks/paper/fig6_mnist.ipynb",
+                "notebooks/05_visualisations.ipynb",
                 "notebooks/post_paper/2021_mnist.ipynb",
             ),
         ),
@@ -307,7 +307,7 @@ FILES: dict[str, DataFile] = {
             ),
             homepage="https://yann.lecun.com/exdb/mnist/",
             used_by=(
-                "notebooks/paper/fig6_mnist.ipynb",
+                "notebooks/05_visualisations.ipynb",
                 "notebooks/post_paper/2021_mnist.ipynb",
             ),
         ),

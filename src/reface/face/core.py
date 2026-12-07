@@ -20,7 +20,7 @@ Various :class:`FACE` presets are available through :mod:`reface.face.presets`::
 The class is built from replaceable components (graph builder, edge-weight formula,
 weight transform, density estimator, path solver and conditions)
 so new variants can be assembled without subclassing;
-see ``notebooks/examples/04_extending_reface.ipynb`` for an example.
+see ``notebooks/04_extending_reface.ipynb`` for an example.
 """
 
 from __future__ import annotations

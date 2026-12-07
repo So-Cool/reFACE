@@ -10,7 +10,9 @@ Specifically:
 
 * **kNN graph.**
   ``2020v1`` uses k nearest feasible neighbours within ε and weight ``f(r/d)·d``;
-  ``2019v2`` uses same neighbourhood and weight ``d·f(c/d^m)``;
+  ``2019v2`` uses same neighbourhood and weight ``d·f(c/d^m)``,
+  and fixes every edge length to ``ε`` when
+  ``FaceConf.compute_knn_distance`` is disabled;
   ``2019v1`` uses k nearest neighbours *ignoring ε*, with
   conditions applied after selection and same weight as ``2019v2``; and
   ``2021v1`` uses weight ``f(d)``.
@@ -40,8 +42,9 @@ Specifically:
 
 Each preset also comes with some default thresholds:
 ``prediction_threshold`` 0.6 for all methods;
-``density_threshold`` ``1e-5`` for the KDE graph; and
-``radius_limit`` 1.10 for ``"gs"``.
+``density_threshold`` ``1e-5`` for the KDE graph
+(except ``2020v1``, which uses no density threshold); and
+``density_threshold`` 1.10 for ``"gs"``.
 """
 
 from __future__ import annotations
@@ -62,12 +65,12 @@ from .weights import (
     PlainWeight,
 )
 
-__all__ = ["PRESETS", "preset_kwargs", "describe_preset"]
+__all__ = ["PRESETS", "ALIASES", "preset_kwargs", "describe_preset"]
 
 PRESETS: dict[str, str] = {
-    "2019v1": "prototype implementation",
+    "2019v1": "early implementation",
     "2019v2": "candidate implementation",
-    "2020v1": "reference implementation.",
+    "2020v1": "reference implementation",
     "2021v1": "modified implementation",
 }
 
@@ -79,9 +82,21 @@ _KDE_GRIDS = {
 }
 
 
+#: Alternative names of presets.
+ALIASES: dict[str, str] = {"reference": "2020v1"}
+
+
+def _resolve(preset: str) -> str:
+    preset = ALIASES.get(preset, preset)
+    if preset not in PRESETS:
+        choices = sorted([*PRESETS, *ALIASES])
+        raise ValueError(f"Unknown preset {preset!r}; choose one of {choices}.")
+    return preset
+
+
 def describe_preset(name: str) -> str:
-    """One-line description of a preset."""
-    return PRESETS[name]
+    """One-line description of a preset (aliases are accepted)."""
+    return PRESETS[_resolve(name)]
 
 
 def preset_kwargs(preset: str, method: str, **overrides: Any) -> dict[str, Any]:
@@ -94,10 +109,7 @@ def preset_kwargs(preset: str, method: str, **overrides: Any) -> dict[str, Any]:
     ``n_neighbours`` and ``epsilon`` overrides are also used to configure the
     preset's graph builder.
     """
-    if preset == "reference":
-        preset = "2020v1"
-    if preset not in PRESETS:
-        raise ValueError(f"Unknown preset {preset!r}; choose one of {sorted(PRESETS)}.")
+    preset = _resolve(preset)
     if method == "gs" and preset != "2019v2":
         raise ValueError("The 'gs' method only exists in the '2019v2' preset.")
     k = overrides.get("n_neighbours", 10)

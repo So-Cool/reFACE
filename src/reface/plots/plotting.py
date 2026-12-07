@@ -184,12 +184,12 @@ def plot_digit_path(
 def save_figure(fig, name: str, directory: str | Path | None = None, formats=("pdf",)):
     """Save a figure as ``<directory>/<name>.<format>``; returns the paths.
 
-    The default directory is ``figures/generated`` in the repository root.
+    The default directory is ``figures`` in the repository root.
     """
     if directory is None:
         from ..data.catalogue import project_root
 
-        directory = project_root() / "figures" / "generated"
+        directory = project_root() / "figures"
     directory = Path(directory)
     directory.mkdir(parents=True, exist_ok=True)
     paths = []

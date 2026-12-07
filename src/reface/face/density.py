@@ -7,7 +7,7 @@ A density estimator plays two roles:
 * :meth:`DensityEstimator.threshold_statistic` supplies the value compared with
   the density threshold :math:`t_d` when selecting candidate counterfactuals.
 
-For the KDE -- :class:`KDEDensity -- both are the estimated density;
+For the KDE -- :class:`KDEDensity` -- both are the estimated density;
 for the k-nearest-neighbour distance proxy (i.e., Growing Spheres)
 -- :class:`KNNDensity` -- the two statistics differ.
 """

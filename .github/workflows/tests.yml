@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Lint and format the code; verify that notebook are stripped.
+  # Lint and format the code; verify that notebooks are stripped.
   lint:
     runs-on: ubuntu-latest
     steps:

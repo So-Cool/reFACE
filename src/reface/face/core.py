@@ -146,7 +146,9 @@ class FACE:
     clip_negative_weights
         When set, replace negative edge weights by this (small, positive) value
         and warn;
-        ``None`` (default) keeps negative edge weights as they are.
+        with ``None`` (default) negative edge weights are left unchanged, so
+        they raise ``ValueError`` unless
+        ``FaceConf.reject_negative_weights`` is disabled.
     """
 
     def __init__(
@@ -208,7 +210,8 @@ class FACE:
         """Create a preconfigured implementation of the explainer.
 
         See :data:`reface.face.presets.PRESETS` for the available presets
-        (``"2019v1"``, ``"2019v2"``, ``"2020v1"`` and ``"2021v1"``).
+        (``"2019v1"``, ``"2019v2"``, ``"2020v1"`` and ``"2021v1"``;
+        ``"reference"`` is an alias of ``"2020v1"``).
         Keyword arguments override preset values.
         """
         from .presets import preset_kwargs
@@ -352,13 +355,14 @@ class FACE:
             kernel[sources[~keep], targets[~keep]] = 0
         else:
             n = self.n_samples_
-            lo, hi = np.tril_indices(n, k=-1)
+            hi, lo = np.tril_indices(n, k=-1)  # hi > lo
             nonzero = (kernel[hi, lo] != 0) | (kernel[lo, hi] != 0)
             hi, lo = hi[nonzero], lo[nonzero]
+            # c(x_i, x_j) with i > j, as when building the graph
             keep = evaluate_condition(individual_conditions, self.X_, hi, lo)
             kernel[hi[~keep], lo[~keep]] = 0
             kernel[lo[~keep], hi[~keep]] = 0
-        directed = self.directed if self.config.treat_as_directed else False
+        directed = self.directed if self.config.personalised_graph_is_directed else False
         return self._make_graph(kernel, directed=directed)
 
     def explain(

@@ -5,7 +5,7 @@ Two interchangeable solvers are provided:
 * :class:`ScipyDijkstra` (default) -- :func:`scipy.sparse.csgraph.dijkstra`.
 * :class:`Dijkstra` -- bespoke pure-Python implementation of Dijkstra.
   It uses a heap keyed by ``(distance, insertion rank)`` to select nodes in
-  ``O(E log V)`.
+  ``O(E log V)``.
 
 Both return a :class:`ShortestPaths` object.
 Distances agree between the two solvers;

@@ -4,7 +4,7 @@ The model implements scikit-learn-style interface so that it can be passed
 to :class:`~reface.face.FACE` (needs ``predict_proba``) and
 to :class:`~reface.baselines.VanillaCounterfactual` (needs input gradients).
 
-The architecture sonsists of fully connected ReLU layers --
+The architecture consists of fully connected ReLU layers --
 two for ``DEFAULT_HIDDEN_LAYERS`` or five for ``EXTRA_HIDDEN_LAYERS``,
 each of length 10 -- and two output logits, initialised with
 PyTorch's default ``nn.Linear``.

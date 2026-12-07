@@ -75,19 +75,19 @@ The following commands are available to manage the data sets:
 uv run python -m reface.data status        # show download status and target dir
 uv run python -m reface.data fetch adult   # download (and convert) data set
 uv run python -m reface.data fetch mnist   # download a group of files
-uv run python -m reface.data fetch         # downloaded all data sets
+uv run python -m reface.data fetch         # download all data sets
 ```
 
 The following data sets are used by this repo:
 
 | Key                  | File                           | Source | Used by |
 |----------------------|--------------------------------|--------|---------|
-| `adult`              | `adult.csv`                    | UCI (converted)                                    | `2019_adult_egraph` |
+| `adult`              | `adult.csv`                    | UCI (converted)                                    | `06_data_exploration` |
 | `german_uci`         | `german.data`                  | UCI (group `german`)                               | -- |
-| `german_credit`      | `german_credit_data.csv`       | UCI, converted from `german_uci` (group `german`)  | `2019_german_credit_*` |
-| `mnist_train_images` | `train-images-idx3-ubyte.gz`   | Official [MNIST][mnist] mirrors (group `mnist`)    | `fig6_mnist`, `2021_mnist` |
-| `mnist_train_labels` | `train-labels-idx1-ubyte.gz`   | Official [MNIST][mnist] mirrors (group `mnist`)    | `fig6_mnist`, `2021_mnist` |
-| `heloc_data`         | `heloc_dataset_v1.csv`         | GitHub [5teffen/FICO-xML-Challenge][g-heloc] (group `heloc`) | `2019_heloc_knn` |
+| `german_credit`      | `german_credit_data.csv`       | UCI, converted from `german_uci` (group `german`)  | `06_data_exploration` |
+| `mnist_train_images` | `train-images-idx3-ubyte.gz`   | Official [MNIST][mnist] mirrors (group `mnist`)    | `05_visualisations`, `06_data_exploration` |
+| `mnist_train_labels` | `train-labels-idx1-ubyte.gz`   | Official [MNIST][mnist] mirrors (group `mnist`)    | `05_visualisations`, `06_data_exploration` |
+| `heloc_data`         | `heloc_dataset_v1.csv`         | GitHub [5teffen/FICO-xML-Challenge][g-heloc] (group `heloc`) | `06_data_exploration` |
 | `heloc_dictionary`   | `heloc_data_dictionary-2.xlsx` | GitHub, optional (group `heloc`)                   | -- |
 
 They are downloaded into `data/raw/` or `$REFACE_DATA/raw/` if the variable is
@@ -106,7 +106,7 @@ The following FACE implementation variants are available as *presets*:
 
 | Preset               | Description                            |
 |----------------------|----------------------------------------|
-| `2019v1`             | Early prototype                        |
+| `2019v1`             | Early implementation                   |
 | `2019v2`             | Candidate implementation               |
 | `2020v1`/`reference` | Reference implementation (**default**) |
 | `2021v1`             | Modified implementation                |
@@ -129,14 +129,14 @@ print(best.x, best.distance, best.path)
 Additionally, there are various FACE configurations exposed by
 `reface.face.config`, all turned on by default:
 
-| Option                     | `False` | `True` |
-|----------------------------|---------|--------|
-| `compute_knn_distance`     | Fix the distances, do not compute them; paths count hops. | Compute the distances. |
-| `compute_egraph_distance`  | Set edges to 0 to produce an empty graph. | Compute edge weights. |
-| `condition_is_directional` | Evaluate `c(x_i, x_j)` on `i -> j`, apply the result to `i -> j` and `j -> i`. | The constraints, e.g., "age may not decrease", are applied in one direction only. |
-| `treat_as_directed`        | Treat the graph as undirected. | Treat the graph as directed. |
-| `include_sink_nodes`       | Only track nodes with at least one outgoing edge. | Reach all nodes, including those with incoming edges only. |
-| `reject_negative_weights`  | Run Dijkstra on negative edge weights. | Raise ``ValueError`` on negative edge weights. |
+| Option                           | `False` | `True` |
+|----------------------------------|---------|--------|
+| `compute_knn_distance`           | Fix every kNN edge length to `epsilon` (paths count hops); only affects a `KNNGraph` with `edges_are_epsilon=True`. | Compute the distances. |
+| `compute_egraph_distance`        | Fix every ε-graph edge length to `epsilon`, which makes `AltEpsilonWeight` zero and the graph empty. | Compute the distances. |
+| `condition_is_directional`       | Evaluate a condition once per pair of nodes, as `c(x_i, x_j)` with `i > j`, and keep or remove both directions of the edge. | Evaluate a condition separately for each direction of every edge. |
+| `personalised_graph_is_directed` | Treat graphs built with individual conditions as undirected. | Respect `FACE(directed=...)` for graphs built with individual conditions. |
+| `include_sink_nodes`             | Only track nodes with at least one outgoing edge. | Reach all nodes, including those with incoming edges only. |
+| `reject_negative_weights`        | Run Dijkstra on negative edge weights. | Raise `ValueError` on negative edge weights. |
 
 ## Notebooks
 

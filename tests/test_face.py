@@ -1,7 +1,17 @@
 import numpy as np
 import pytest
 
-from reface.face import FACE, PRESETS, FaceConf, NonDecreasing, PlainWeight
+from reface.face import (
+    FACE,
+    PRESETS,
+    ConstantWeight,
+    FaceConf,
+    NonDecreasing,
+    PlainWeight,
+    RadiusGraph,
+    preset_kwargs,
+)
+from reface.face.presets import describe_preset
 
 
 def test_explain_line(line_data, step_model):
@@ -108,3 +118,26 @@ def test_clip_negative_weights(line_data, step_model):
     assert face.explain(0, 1)
     with pytest.raises(ValueError):
         FACE(step_model, "egraph", clip_negative_weights=0, **kw)
+
+
+@pytest.mark.parametrize("config", [FaceConf(), FaceConf.none()])
+def test_individual_conditions_match_edge_conditions(line_data, step_model, config):
+    """A condition removes the same edges whether given at fit time or per query."""
+    X, y = line_data
+    kw = dict(
+        graph_builder=RadiusGraph(1.0, symmetric=True),
+        edge_weight=ConstantWeight(1.0),
+        config=config.but(personalised_graph_is_directed=True),
+        solver="python",
+    )
+    condition = NonDecreasing([0])
+    fixed = FACE(step_model, "egraph", edge_conditions=condition, **kw).fit(X, y)
+    personalised = FACE(step_model, "egraph", **kw).fit(X, y).personalised_graph(condition)
+    assert personalised.weights == fixed.graph_.weights
+
+
+def test_reference_alias():
+    assert describe_preset("reference") == describe_preset("2020v1") == PRESETS["2020v1"]
+    assert preset_kwargs("reference", "knn").keys() == preset_kwargs("2020v1", "knn").keys()
+    with pytest.raises(ValueError, match="Unknown preset"):
+        describe_preset("1999v1")

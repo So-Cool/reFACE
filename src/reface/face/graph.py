@@ -160,7 +160,8 @@ class KNNGraph(GraphBuilder):
     def __repr__(self) -> str:
         return (
             f"KNNGraph(n_neighbours={self.n_neighbours}, epsilon={self.epsilon}, "
-            f"conditions_before_selection={self.conditions_before_selection})"
+            f"conditions_before_selection={self.conditions_before_selection}, "
+            f"edges_are_epsilon={self.edges_are_epsilon})"
         )
 
 
@@ -221,7 +222,7 @@ class RadiusGraph(GraphBuilder):
         return self._assign(X, kernel, sources, targets, lengths, weight, context)
 
     def _weight_lengths(self, lengths, weight, config):
-        if not config.compute_egraph_distance and getattr(weight, "graph_is_empty", False):
+        if not config.compute_egraph_distance and getattr(weight, "zero_at_epsilon", False):
             return np.full_like(lengths, float(self.epsilon))
         return lengths
 
@@ -233,7 +234,7 @@ def _feasible_edges(condition, X, sources, targets, config):
     """Feasibility of edges after neighbour selection.
 
     When the ``FaceConf.condition_is_directional`` option is set to ``False``,
-    only evaluate ``c(x_i, x_j)`` for ``i > j`` and removed *both* directions.
+    only evaluate ``c(x_i, x_j)`` for ``i > j`` and remove *both* directions.
     """
     if config.condition_is_directional:
         return evaluate_condition(condition, X, sources, targets)

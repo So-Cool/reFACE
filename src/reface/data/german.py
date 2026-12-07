@@ -82,7 +82,7 @@ def load_german_credit(path=None, scale: bool = True, scale_labels: bool = False
     scale_labels
         When ``True``, also standardise the encoded target ``Risk`` and then
         cast it to ``int``, turning the labels into ``{-1, 0}`` (bad, good);
-        When ``False, ``Risk`` is never scaled (bad = 0, good = 1).
+        when ``False``, ``Risk`` is never scaled (bad = 0, good = 1).
     """
     path = verify("german_credit") if path is None else path
     header, records = read_csv(path)

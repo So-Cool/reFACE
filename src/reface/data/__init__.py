@@ -2,7 +2,7 @@
 
 Data sets are not part of the repository.
 ``python -m reface.data status`` lists the files, their state and where they
-are obtain from;
+are obtained from;
 ``python -m reface.data fetch [KEY ...]`` downloads the data sets.
 """
 

@@ -13,7 +13,8 @@ baselines
 gradient
     Gradient-based counterfactual search prototype.
 models
-    A NumPy MLP with input gradients.
+    An example PyTorch neural network with input gradients
+    (requires the optional ``torch`` dependency).
 data
     Data set catalogue/download, loaders and synthetic data generators.
 plots

@@ -206,8 +206,8 @@ class SimilarityProjectedAscent(Optimiser):
     Parameters
     ----------
     freeze_similarity_update
-        Compute the similarity once per outer step and never updated it inside
-        the projection loop.
+        If ``True``, compute the similarity once per outer step and do not
+        update it inside the projection loop.
         (The loop always runs ``max_projection_steps`` times once triggered;
         it is triggered by the similarity *before* the gradient step.)
     """

@@ -40,7 +40,7 @@ import tempfile
 import urllib.request
 import zipfile
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 
 __all__ = [
@@ -62,7 +62,7 @@ __all__ = [
     "german_from_uci",
 ]
 
-_USER_AGENT = "reFACE (https://github.com/) data fetcher"
+_USER_AGENT = "reFACE (https://github.com/So-Cool/reFACE) data fetcher"
 
 
 class MissingDataError(FileNotFoundError):
@@ -188,7 +188,6 @@ class DataFile:
     also_accepted: tuple[str, ...] = ()
     homepage: str = ""
     instructions: str = ""
-    used_by: tuple[str, ...] = field(default_factory=tuple)
 
     @property
     def path(self) -> Path:
@@ -224,7 +223,6 @@ FILES: dict[str, DataFile] = {
             zip_member="adult.data",
             convert=adult_from_uci,
             homepage="https://archive.ics.uci.edu/dataset/2/adult",
-            used_by=("notebooks/post_paper/2019_adult_egraph.ipynb",),
         ),
         DataFile(
             key="german_uci",
@@ -239,7 +237,6 @@ FILES: dict[str, DataFile] = {
             ),
             zip_member="german.data",
             homepage="https://archive.ics.uci.edu/dataset/144/statlog+german+credit+data",
-            used_by=(),
         ),
         DataFile(
             key="german_credit",
@@ -251,10 +248,6 @@ FILES: dict[str, DataFile] = {
             derived_from="german_uci",
             convert=german_from_uci,
             homepage="https://archive.ics.uci.edu/dataset/144/statlog+german+credit+data",
-            used_by=(
-                "notebooks/post_paper/2019_german_credit_kde.ipynb",
-                "notebooks/post_paper/2019_german_credit_knn.ipynb",
-            ),
         ),
         DataFile(
             key="heloc_data",
@@ -265,7 +258,6 @@ FILES: dict[str, DataFile] = {
             source="url",
             urls=(_HELOC_REPO + "heloc_dataset_v1.csv",),
             homepage="https://github.com/5teffen/FICO-xML-Challenge",
-            used_by=("notebooks/post_paper/2019_heloc_knn.ipynb",),
         ),
         DataFile(
             key="heloc_dictionary",
@@ -289,10 +281,6 @@ FILES: dict[str, DataFile] = {
                 "https://yann.lecun.com/exdb/mnist/train-images-idx3-ubyte.gz",
             ),
             homepage="https://yann.lecun.com/exdb/mnist/",
-            used_by=(
-                "notebooks/05_visualisations.ipynb",
-                "notebooks/post_paper/2021_mnist.ipynb",
-            ),
         ),
         DataFile(
             key="mnist_train_labels",
@@ -306,10 +294,6 @@ FILES: dict[str, DataFile] = {
                 "https://yann.lecun.com/exdb/mnist/train-labels-idx1-ubyte.gz",
             ),
             homepage="https://yann.lecun.com/exdb/mnist/",
-            used_by=(
-                "notebooks/05_visualisations.ipynb",
-                "notebooks/post_paper/2021_mnist.ipynb",
-            ),
         ),
     ]
 }
@@ -339,7 +323,7 @@ def project_root() -> Path:
     Found by walking up from the working directory to a folder holding
     ``pyproject.toml`` and ``src/reface``;
     falls back to the working directory.
-    This lets notebooks (run from ``notebooks/<group>/``) share one data folder.
+    This lets notebooks (run from ``notebooks/``) share the data folder.
     """
     cwd = Path.cwd().resolve()
     for folder in (cwd, *cwd.parents):

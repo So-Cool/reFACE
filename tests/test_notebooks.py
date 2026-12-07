@@ -11,11 +11,13 @@ from conftest import require_data
 ROOT = Path(__file__).resolve().parents[1] / "notebooks"
 NEEDS = {
     "05_visualisations.ipynb": ["mnist_train_images", "mnist_train_labels"],
-    "post_paper/2021_mnist.ipynb": ["mnist_train_images", "mnist_train_labels"],
-    "post_paper/2019_german_credit_kde.ipynb": ["german_credit"],
-    "post_paper/2019_german_credit_knn.ipynb": ["german_credit"],
-    "post_paper/2019_adult_egraph.ipynb": ["adult"],
-    "post_paper/2019_heloc_knn.ipynb": ["heloc_data"],
+    "06_data_exploration.ipynb": [
+        "adult",
+        "german_credit",
+        "heloc_data",
+        "mnist_train_images",
+        "mnist_train_labels",
+    ],
 }
 NOTEBOOKS = sorted(p.relative_to(ROOT).as_posix() for p in ROOT.glob("*.ipynb"))
 

@@ -59,10 +59,11 @@ def test_weights_in_high_dimensions():
 
 
 def test_plain_constant_and_callable_transform():
-    assert np.allclose(PlainWeight().compute(D, P, P, ctx()), -np.log(D))
+    assert np.allclose(PlainWeight().compute(D, P, P, ctx()), D)
+    assert np.allclose(PlainWeight(np.square).compute(D, P, P, ctx()), D**2)
     assert np.allclose(ConstantWeight().compute(D, P, P, ctx()), 0.5)
     t = as_transform(lambda x: x**2)
-    assert np.allclose(PlainWeight().compute(D, P, P, ctx(transform=t)), D**2)
+    assert np.allclose(t(D), D**2)
 
 
 def test_density_weight_uses_midpoints():
@@ -79,3 +80,11 @@ def test_density_weight_uses_midpoints():
     assert np.allclose(w, -np.log(0.5) * 2)
     with pytest.raises(ValueError):
         DensityWeight().compute(D, P, P, ctx())
+
+
+def test_relative_neglog():
+    t = NegLog(relative=True)
+    assert np.allclose(t(np.array([1.0, 2.0, 4.0])), -np.log([0.25, 0.5, 1.0]))
+    assert np.allclose(t.from_log(np.log([1.0, 2.0, 4.0])), -np.log([0.25, 0.5, 1.0]))
+    weights = KNNWeight().compute(D, P, P, ctx(transform=t))
+    assert weights.min() >= 0 and np.isclose(weights[0], 0)  # the shortest edge is densest

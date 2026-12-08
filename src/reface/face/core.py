@@ -134,6 +134,12 @@ class FACE:
     density_threshold
         Minimum density of a counterfactual
         (only used when a density estimator is available).
+    density_quantile
+        Alternative to ``density_threshold`` that does not depend on the
+        scale of the densities:
+        a counterfactual's density must be at least the ``density_quantile``
+        quantile of the densities of the data points (e.g., ``0.1``);
+        the resulting threshold is stored in ``density_threshold_``.
     target_rule
         With ``"prediction"`` candidates are points whose predicted
         probability of the target class is ``>= prediction_threshold``.
@@ -162,6 +168,7 @@ class FACE:
         edge_conditions: EdgeCondition | Callable | None = None,
         prediction_threshold: float = 0.6,
         density_threshold: float | None = None,
+        density_quantile: float | None = None,
         target_rule: str = "prediction",
         clip_negative_weights: float | None = None,
     ):
@@ -173,6 +180,10 @@ class FACE:
             raise ValueError("target_rule must be 'prediction' or 'label'.")
         if symmetrise not in (None, "union", "mutual"):
             raise ValueError("symmetrise must be None, 'union' or 'mutual'.")
+        if density_threshold is not None and density_quantile is not None:
+            raise ValueError("Set density_threshold or density_quantile, not both.")
+        if density_quantile is not None and not 0 <= density_quantile <= 1:
+            raise ValueError("density_quantile must be between 0 and 1.")
         if clip_negative_weights is not None and clip_negative_weights < 0:
             raise ValueError("clip_negative_weights must not be negative.")
         if graph_builder is None:
@@ -191,6 +202,7 @@ class FACE:
         self.edge_conditions = edge_conditions
         self.prediction_threshold = prediction_threshold
         self.density_threshold = density_threshold
+        self.density_quantile = density_quantile
         self.target_rule = target_rule
         self.clip_negative_weights = clip_negative_weights
 
@@ -259,10 +271,13 @@ class FACE:
             raise ValueError("target_rule='label' requires the labels y.")
         else:
             self.y_ = self.y_columns_ = None
-        self.densities_ = None
+        self.densities_ = self.density_threshold_ = None
         if self.density is not None:
             self.density.fit(self.X_)
             self.densities_ = np.asarray(self.density.density(self.X_), dtype=float).ravel()
+            self.density_threshold_ = self.density_threshold
+            if self.density_quantile is not None:
+                self.density_threshold_ = float(np.quantile(self.densities_, self.density_quantile))
         edges = self.graph_builder.edges(self.X_, self.edge_conditions)
         sources, targets, lengths = symmetrise(edges, self.symmetrise)
         if self.edge_conditions is not None:
@@ -328,8 +343,8 @@ class FACE:
             labels = self.y_columns_
             confidence = self.probabilities_[np.arange(self.n_samples_), labels]
             mask = (labels == column) & (confidence >= self.prediction_threshold)
-        if self.density_threshold is not None and self.densities_ is not None:
-            mask &= self.densities_ >= self.density_threshold
+        if self.density_threshold_ is not None:
+            mask &= self.densities_ >= self.density_threshold_
         return mask
 
     def _confidence(self, index: int, target_class) -> float:
@@ -407,7 +422,7 @@ class FACE:
         nodes = nodes[np.argsort(paths.distances[nodes], kind="stable")]
         if n_counterfactuals is not None:
             nodes = nodes[:n_counterfactuals]
-        use_density = self.density_threshold is not None and self.densities_ is not None
+        use_density = self.density_threshold_ is not None
         return [
             Counterfactual(
                 index=int(node),

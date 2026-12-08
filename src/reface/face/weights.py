@@ -21,7 +21,7 @@ Formula                  Weight :math:`w_{ij}`                            Defaul
 :class:`EpsilonWeight`   :math:`d \cdot g(1 / (N V_m d^m))`               ε-graph
 :class:`DensityWeight`   :math:`d \cdot g(\hat{p}((x_i + x_j) / 2))`      KDE graph
 :class:`ConstantWeight`  a constant (:math:`\epsilon` by default)
-:class:`PlainWeight`     :math:`g(d)`
+:class:`PlainWeight`     :math:`d` (or any function of :math:`d`)
 =======================  ===============================================  ===================
 
 The symbols are:
@@ -100,17 +100,35 @@ class WeightTransform(ABC):
 
 
 class NegLog(WeightTransform):
-    """:math:`g(z) = -\\log z` transform."""
+    """:math:`g(z) = -\\log z` transform.
+
+    Densities above 1 give negative costs, which shortest paths do not allow.
+    With ``relative=True`` the densities are divided by the largest one among
+    the edges of the graph, :math:`g(z) = -\\log(z / z_{max}) \\geq 0`;
+    for edge weights of the form :math:`d \\cdot g(z)`, this adds
+    :math:`\\log(z_{max})` times the Euclidean length to the cost of a path.
+
+    Parameters
+    ----------
+    relative
+        Divide the densities by their maximum (``False`` by default).
+    """
+
+    def __init__(self, relative: bool = False):
+        self.relative = relative
 
     def __call__(self, value: np.ndarray) -> np.ndarray:
         with np.errstate(divide="ignore"):
-            return -np.log(value)
+            return self.from_log(np.log(value))
 
     def from_log(self, log_value: np.ndarray) -> np.ndarray:
-        return -np.asarray(log_value, dtype=float)
+        log_value = np.asarray(log_value, dtype=float)
+        if self.relative and log_value.size:
+            log_value = log_value - np.max(log_value)
+        return -log_value
 
     def __repr__(self) -> str:
-        return "NegLog()"
+        return f"NegLog(relative={self.relative})"
 
 
 class CallableTransform(WeightTransform):
@@ -280,16 +298,25 @@ class EpsilonWeight(BallDensityWeight):
 
 
 class PlainWeight(EdgeWeight):
-    """Weight computed by the transform applied to the edge length, :math:`g(d)`.
+    """Weight computed from the edge length alone, :math:`h(d)`.
 
-    Note that with the default :class:`NegLog` transform short edges cost
-    *more* than long ones and edges longer than 1 get negative weights;
-    it is recommended to pass a custom transform, e.g.,
-    ``lambda d: -d * np.log(r / d)``.
+    Parameters
+    ----------
+    function
+        The function :math:`h` of the edge length
+        (e.g., ``lambda d: d**2``);
+        the edge length itself by default, i.e., shortest paths are the
+        shortest Euclidean paths through the graph.
+        (The weight transform of :class:`~reface.face.FACE` is not used.)
     """
 
+    def __init__(self, function: Callable[[np.ndarray], np.ndarray] | None = None):
+        self.function = function
+
     def compute(self, distances, source, target, context):
-        return context.transform(distances)
+        if self.function is None:
+            return np.asarray(distances, dtype=float)
+        return np.asarray(self.function(distances), dtype=float)
 
 
 class ConstantWeight(EdgeWeight):

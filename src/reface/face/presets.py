@@ -145,7 +145,8 @@ def preset_kwargs(preset: str, method: str, **overrides: Any) -> dict[str, Any]:
         kwargs["graph_builder"] = RadiusGraph(epsilon)
         kwargs["edge_weight"] = DensityWeight()
         kwargs["density"] = KDEDensity(**settings.kde)
-        kwargs["density_threshold"] = settings.kde_density_threshold
+        if "density_quantile" not in overrides:
+            kwargs["density_threshold"] = settings.kde_density_threshold
     else:
         raise ValueError(f"Unknown method {method!r}.")
     if method != "knn" and epsilon is None:

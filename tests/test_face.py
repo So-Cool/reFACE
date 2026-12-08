@@ -7,6 +7,7 @@ from reface.face import (
     PRESETS,
     KNNDensity,
     KNNGraph,
+    NegLog,
     NonDecreasing,
     PlainWeight,
     preset_kwargs,
@@ -16,9 +17,7 @@ from reface.face.presets import describe_preset
 
 def test_explain_line(line_data, step_model):
     X, y = line_data
-    face = FACE(
-        step_model, "egraph", epsilon=1.0, edge_weight=PlainWeight(), weight_transform=lambda d: d
-    ).fit(X, y)
+    face = FACE(step_model, "egraph", epsilon=1.0, edge_weight=PlainWeight()).fit(X, y)
     cfs = face.explain(0, target_class=1)
     assert [c.index for c in cfs] == [3, 4, 5]
     assert cfs[0].path == [0, 1, 2, 3] and np.isclose(cfs[0].distance, 3)
@@ -29,7 +28,7 @@ def test_target_rules(line_data, step_model):
     X, y = line_data
     y_flipped = y.copy()
     y_flipped[3] = 0
-    kw = dict(epsilon=1.0, edge_weight=PlainWeight(), weight_transform=lambda d: d)
+    kw = dict(epsilon=1.0, edge_weight=PlainWeight())
     by_label = FACE(step_model, "egraph", target_rule="label", **kw).fit(X, y_flipped)
     assert [c.index for c in by_label.explain(0, 1)] == [4, 5]
     by_pred = FACE(step_model, "egraph", **kw).fit(X, y_flipped)
@@ -38,9 +37,7 @@ def test_target_rules(line_data, step_model):
 
 def test_individual_conditions(line_data, step_model):
     X, y = line_data
-    face = FACE(
-        step_model, "egraph", epsilon=1.0, edge_weight=PlainWeight(), weight_transform=lambda d: d
-    ).fit(X, y)
+    face = FACE(step_model, "egraph", epsilon=1.0, edge_weight=PlainWeight()).fit(X, y)
     assert face.explain(5, 0)  # can move left
     assert face.explain(5, 0, individual_conditions=NonDecreasing([0])) == []
 
@@ -52,8 +49,7 @@ def test_negative_weights_rejected(line_data, step_model):
             step_model,
             "egraph",
             epsilon=1.5,
-            edge_weight=PlainWeight(),
-            weight_transform=lambda d: -d,
+            edge_weight=PlainWeight(lambda d: -d),
         ).fit(X, y)
 
 
@@ -105,7 +101,7 @@ def test_builder_parameters(step_model):
 
 def test_clip_negative_weights(line_data, step_model):
     X, y = line_data
-    kw = dict(epsilon=1.5, edge_weight=PlainWeight(), weight_transform=lambda d: d - 1.2)
+    kw = dict(epsilon=1.5, edge_weight=PlainWeight(lambda d: d - 1.2))
     with pytest.warns(UserWarning, match="clipped"):
         face = FACE(step_model, "egraph", clip_negative_weights=0.0, **kw).fit(X, y)
     assert face.n_clipped_ > 0 and face.graph_.data.min() == 0
@@ -122,7 +118,7 @@ def test_individual_conditions_match_edge_conditions(line_data, step_model, symm
     advance, so the test uses an ε-graph.)
     """
     X, y = line_data
-    kw = dict(epsilon=1.5, edge_weight=PlainWeight(), weight_transform=lambda d: d)
+    kw = dict(epsilon=1.5, edge_weight=PlainWeight())
     condition = NonDecreasing([0])
     fixed = FACE(step_model, "egraph", edge_conditions=condition, symmetrise=symmetrise, **kw)
     fixed.fit(X, y)
@@ -142,14 +138,13 @@ def test_conditions_apply_after_symmetrising(line_data, step_model):
         symmetrise="union",
         edge_conditions=NonDecreasing([0]),
         edge_weight=PlainWeight(),
-        weight_transform=lambda d: d,
     ).fit(X, y)
     assert all(i < j for i, j in face.edges())  # no edge moves left
 
 
 def test_symmetrise(line_data, step_model):
     X, y = line_data
-    kw = dict(n_neighbours=1, edge_weight=PlainWeight(), weight_transform=lambda d: d)
+    kw = dict(n_neighbours=1, edge_weight=PlainWeight())
     directed = {tuple(e) for e in FACE(step_model, **kw).fit(X, y).edges()}
     assert directed == {(0, 1), (1, 0), (2, 1), (3, 2), (4, 3), (5, 4)}
     union = {tuple(e) for e in FACE(step_model, symmetrise="union", **kw).fit(X, y).edges()}
@@ -196,3 +191,23 @@ def test_class_labels_are_mapped_to_columns(toy_data):
     assert all(labels[c.index] == "bad" for c in found)
     with pytest.raises(ValueError, match="Unknown class labels"):
         face.explain(len(X) - 1, 0)
+
+
+def test_density_quantile(toy_data, sk_model):
+    X, y = toy_data
+    face = FACE(sk_model, "kde", epsilon=0.5, density_quantile=0.5).fit(X, y)
+    assert face.density_threshold_ == np.median(face.densities_)
+    found = face.explain(len(X) - 1, 0)
+    assert found and all(c.density >= face.density_threshold_ for c in found)
+    preset = FACE.from_preset("2019v2", sk_model, "kde", epsilon=0.5, density_quantile=0.5)
+    assert preset.density_threshold is None and preset.density_quantile == 0.5
+    with pytest.raises(ValueError, match="not both"):
+        FACE(sk_model, "kde", epsilon=0.5, density_threshold=0.1, density_quantile=0.5)
+
+
+def test_relative_neglog_avoids_negative_weights(toy_data, sk_model):
+    X, y = toy_data
+    with pytest.raises(ValueError, match="negative"):
+        FACE(sk_model, n_neighbours=10, epsilon=0.8).fit(X, y)
+    face = FACE(sk_model, n_neighbours=10, epsilon=0.8, weight_transform=NegLog(relative=True))
+    assert face.fit(X, y).graph_.data.min() >= 0 and face.explain(len(X) - 1, 0)

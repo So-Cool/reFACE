@@ -13,7 +13,7 @@ NEEDS = {
     "05_visualisations.ipynb": ["mnist_train_images", "mnist_train_labels"],
     "06_data_exploration.ipynb": [
         "adult",
-        "german_credit",
+        "german",
         "heloc_data",
         "mnist_train_images",
         "mnist_train_labels",

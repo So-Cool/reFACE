@@ -85,7 +85,7 @@ The following commands are available to manage the data sets:
 
 ```sh
 uv run python -m reface.data status        # show download status and target dir
-uv run python -m reface.data fetch adult   # download (and convert) data set
+uv run python -m reface.data fetch adult   # download a data set
 uv run python -m reface.data fetch mnist   # download a group of files
 uv run python -m reface.data fetch         # download all data sets
 ```
@@ -94,11 +94,10 @@ The following data sets are used by this repo:
 
 | Key                  | File                           | Source | Used by |
 |----------------------|--------------------------------|--------|---------|
-| `adult`              | `adult.csv`                    | UCI (converted)                                    | `06_data_exploration` |
-| `german_uci`         | `german.data`                  | UCI (group `german`)                               | -- |
-| `german_credit`      | `german_credit_data.csv`       | UCI, converted from `german_uci` (group `german`)  | `06_data_exploration` |
-| `mnist_train_images` | `train-images-idx3-ubyte.gz`   | Official [MNIST][mnist] mirrors (group `mnist`)    | `05_visualisations`, `06_data_exploration` |
-| `mnist_train_labels` | `train-labels-idx1-ubyte.gz`   | Official [MNIST][mnist] mirrors (group `mnist`)    | `05_visualisations`, `06_data_exploration` |
+| `adult`              | `adult.data`                   | UCI                                                | `06_data_exploration` |
+| `german`             | `german.data`                  | UCI                                                | `06_data_exploration` |
+| `mnist_train_images` | `train-images-idx3-ubyte.gz`   | [MNIST][mnist] mirrors (group `mnist`)             | `05_visualisations`, `06_data_exploration` |
+| `mnist_train_labels` | `train-labels-idx1-ubyte.gz`   | [MNIST][mnist] mirrors (group `mnist`)             | `05_visualisations`, `06_data_exploration` |
 | `heloc_data`         | `heloc_dataset_v1.csv`         | GitHub [5teffen/FICO-xML-Challenge][g-heloc] (group `heloc`) | `06_data_exploration` |
 | `heloc_dictionary`   | `heloc_data_dictionary-2.xlsx` | GitHub, optional (group `heloc`)                   | -- |
 

@@ -30,7 +30,7 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "status":
         for row in status():
-            print(f"{row['key']:<20} {row['status']:<18} {row['source']:<7} {row['file']}")
+            print(f"{row['key']:<20} {row['status']:<18} {row['file']}")
         return 0
 
     keys = resolve_keys(args.keys) if args.keys else list(FILES)

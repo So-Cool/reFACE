@@ -1,7 +1,6 @@
 import dataclasses
 import gzip
 import hashlib
-import shutil
 
 import numpy as np
 import pytest
@@ -9,7 +8,6 @@ from conftest import require_data
 
 from reface.data import (
     TOY_SUBJECT,
-    catalogue,
     heloc_subsample,
     load_adult,
     load_german_credit,
@@ -26,9 +24,6 @@ from reface.data.catalogue import (
     GROUPS,
     ChecksumError,
     MissingDataError,
-    adult_from_uci,
-    fetch,
-    german_from_uci,
     resolve_keys,
     status,
     verify,
@@ -57,27 +52,59 @@ def test_toy_data_first_point():
     assert np.allclose(X[0], [-0.29632551, 6.46469186], atol=1e-7)
 
 
-def test_adult_conversion():
-    uci = b"39, State-gov, 77516, Bachelors, 13, Never-married, Adm-clerical, Not-in-family, White, Male, 2174, 0, 40, United-States, <=50K\n\n"
-    out = adult_from_uci(uci).decode().splitlines()
-    assert out[0].startswith("age,workclass")
-    assert (
-        out[1]
-        == "39, State-gov,77516, Bachelors,13, Never-married, Adm-clerical, Not-in-family, White, Male,2174,0,40, United-States, <=50K"
+def test_adult_parsing(tmp_path):
+    (tmp_path / "adult.data").write_text(
+        "39, State-gov, 77516, Bachelors, 13, Never-married, Adm-clerical, Not-in-family, "
+        "White, Male, 2174, 0, 40, United-States, <=50K\n"
+        "50, ?, 83311, Bachelors, 13, Married-civ-spouse, ?, Husband, White, Male, 0, 0, 13, "
+        "United-States, <=50K\n"
+        "52, Self-emp-inc, 287927, HS-grad, 9, Married-civ-spouse, Exec-managerial, Wife, "
+        "White, Female, 15024, 0, 40, Cuba, >50K\n\n"
     )
+    adult = load_adult(tmp_path / "adult.data")
+    assert np.array_equal(adult.rows, [0, 2])  # the row with "?" is dropped
+    assert list(adult["salary"]) == [0, 1] and list(adult["sex"]) == [1, 0]
+    assert list(adult["country"]) == [1, 0] and list(adult["employment_type"]) == [0, 2]
 
 
-def test_german_conversion():
-    uci = (
-        b"A11 6 A34 A43 1169 A65 A75 4 A93 A101 4 A121 67 A143 A152 2 A173 1 A192 A201 1\n"
-        b"A14 12 A32 A48 932 A61 A74 3 A92 A101 2 A121 39 A143 A152 1 A172 1 A191 A201 2\n"
+def test_german_encoding(tmp_path):
+    (tmp_path / "german.data").write_text(
+        "A11 6 A34 A43 1169 A65 A75 4 A93 A101 4 A121 67 A143 A152 2 A173 1 A192 A201 1\n"
+        "A14 12 A32 A48 932 A61 A74 3 A92 A101 2 A121 39 A143 A152 1 A172 1 A191 A201 2\n"
     )
-    out = german_from_uci(uci).decode().splitlines()
-    assert out[0] == (
-        ",Age,Sex,Job,Housing,Saving accounts,Checking account,Credit amount,Duration,Purpose,Risk"
-    )
-    assert out[1] == "0,67,male,2,own,NA,little,1169,6,radio/TV,good"
-    assert out[2] == "1,39,female,1,own,little,NA,932,12,education,bad"  # A48 -> education
+    german = load_german_credit(tmp_path / "german.data")
+    assert list(german.y) == [1, 0]
+    assert german.columns == [
+        "Age",
+        "Sex=male",
+        "Sex=female",
+        "Job",
+        "Housing=own",
+        "Saving accounts=< 100 DM",
+        "Saving accounts=unknown or none",
+        "Checking account=< 0 DM",
+        "Checking account=none",
+        "Credit amount",
+        "Duration",
+        "Purpose=radio/television",
+        "Purpose=retraining",
+    ]
+    row = dict(zip(german.columns, german.X[1], strict=True))
+    assert row["Sex=female"] == 1 and row["Job"] == 1 and row["Purpose=retraining"] == 1
+    assert np.isclose(row["Age"] * german.scales["Age"] + german.means["Age"], 39)
+    assert list(german.frame.select([1]).values[0]) == [
+        39,
+        "female",
+        "unskilled resident",
+        "own",
+        "< 100 DM",
+        "none",
+        932,
+        12,
+        "retraining",
+        "bad",
+    ]
+    assert load_german_credit(tmp_path / "german.data", scale=False).X[1, 0] == 39
 
 
 def test_table():
@@ -123,26 +150,23 @@ def test_groups():
         "adult",
     ]
     assert resolve_keys(["heloc"]) == ["heloc_data", "heloc_dictionary"]
-    assert resolve_keys(["german"]) == ["german_uci", "german_credit"]
     assert all(key in FILES for keys in GROUPS.values() for key in keys)
     assert not set(GROUPS) & set(FILES)  # a group name would shadow a file key
 
 
 def test_missing_file_message(tmp_path, monkeypatch):
     monkeypatch.setenv("REFACE_DATA", str(tmp_path))
-    with pytest.raises(MissingDataError, match="fetch german_credit"):
-        verify("german_credit")
+    with pytest.raises(MissingDataError, match="fetch german"):
+        verify("german")
     assert {row["status"] for row in status()} == {"missing"}
     assert set(FILES) == {
         "adult",
-        "german_uci",
-        "german_credit",
+        "german",
         "heloc_data",
         "heloc_dictionary",
         "mnist_train_images",
         "mnist_train_labels",
     }
-    assert all(spec.source != "manual" for spec in FILES.values())
 
 
 def _fake_file(monkeypatch, tmp_path, content, **fields):
@@ -183,8 +207,9 @@ def test_also_accepted_checksums(monkeypatch, tmp_path):
 
 
 def test_heloc_subsample():
-    state = np.random.RandomState(123)
-    assert np.array_equal(heloc_subsample(10459), state.choice(10459, 1000, replace=False))
+    rows = heloc_subsample(10459)
+    assert len(set(rows)) == 1000 and np.array_equal(rows, heloc_subsample(10459, seed=123))
+    assert not np.array_equal(rows, heloc_subsample(10459, seed=0))
 
 
 # Expected digests of the loaded data arrays;
@@ -196,14 +221,17 @@ def test_adult_matches_reference():
     assert adult.shape == (30162, 12)
     assert digest(adult.values) == ADULT
     assert len(adult.rows) == 30162 and adult.rows[-1] == 32560  # rows with "?" dropped
+    assert adult["salary"].sum() == 7508  # >50K
 
 
 @pytest.mark.data
 def test_german_matches_reference():
-    require_data("german_credit")
-    g = load_german_credit(scale_labels=True)
-    assert digest(g.X) == GERMAN_X and set(np.unique(g.y)) == {-1, 0}
-    assert set(np.unique(load_german_credit().y)) == {0, 1}
+    require_data("german")
+    g = load_german_credit()
+    assert g.X.shape == (1000, 28) and digest(g.X) == GERMAN_X
+    assert g.y.sum() == 700  # good
+    assert np.allclose(g.X[:, [0, 16, 17]].mean(axis=0), 0)  # standardised
+    assert np.all(g.X[:, [1, 2]].sum(axis=1) == 1)  # one-hot
 
 
 @pytest.mark.data
@@ -212,6 +240,13 @@ def test_heloc_matches_reference():
     assert digest(load_heloc(variant="standardised").X) == HELOC_STD
     special = load_heloc()
     assert special.X.shape == (10459, 57) and digest(special.X) == HELOC_SPECIAL
+    assert special.columns[:5] == [
+        "ExternalRiskEstimate",
+        "ExternalRiskEstimate_-9",
+        "MSinceOldestTradeOpen",
+        "MSinceOldestTradeOpen_-9",
+        "MSinceOldestTradeOpen_-8",
+    ]
 
 
 @pytest.mark.data
@@ -224,23 +259,6 @@ def test_heloc_with_crlf_line_endings(tmp_path, monkeypatch):
     FILES["heloc_data"].path.write_bytes(content.replace(b"\n", b"\r\n"))
     assert verify("heloc_data")
     assert digest(load_heloc(variant="standardised").X) == HELOC_STD
-
-
-@pytest.mark.data
-def test_german_derived_from_uci(tmp_path, monkeypatch):
-    """german_credit is converted from a local german.data without downloading."""
-    require_data("german_uci")
-    source = FILES["german_uci"].path
-    monkeypatch.setenv("REFACE_DATA", str(tmp_path))
-    FILES["german_uci"].path.parent.mkdir(parents=True)
-    shutil.copy(source, FILES["german_uci"].path)
-
-    def offline(url):
-        raise AssertionError(f"unexpected download of {url}")
-
-    monkeypatch.setattr(catalogue, "_download", offline)
-    path = fetch("german_credit")
-    assert catalogue.sha256(path) == FILES["german_credit"].sha256
 
 
 @pytest.mark.data
@@ -258,16 +276,17 @@ def test_mnist_content():
 
 
 @pytest.mark.data
-def test_mnist_set_order():
+def test_mnist_subset():
     require_data("mnist_train_images", "mnist_train_labels")
-    d = load_mnist_subset()  # order="set"
+    d = load_mnist_subset()
     assert d.X.shape == (2000, 784) and d.y.sum() == 1000
-    assert list(d.source_rows[:5]) == [1, 8193, 4100, 8197, 4103]
-    assert np.isclose(d.X.min(), 0.01) and np.isclose(d.X.max(), 1.0)
+    assert list(d.source_rows[:5]) == [1, 17, 21, 31, 34] and list(d.y[:5]) == [0, 1, 0, 1, 0]
+    assert np.all(np.diff(d.source_rows) > 0)
+    assert d.X.min() == 0 and d.X.max() == 1
 
 
-ADULT = "defa12c8d4207124"
-GERMAN_X = "381b1afd7f9434a0"
+ADULT = "78d6e5ad9d49c023"
+GERMAN_X = "e96d3536ae9adac1"
 HELOC_STD = "fa8ae9f0ca591761"
-HELOC_SPECIAL = "ae655ff56390c42b"
+HELOC_SPECIAL = "d7b67ae64084237d"
 MNIST_CONTENT = "baedb0edd00a28e97b281c967f6c7514bedfea1d17b30334caccd6ec0d75cf98"

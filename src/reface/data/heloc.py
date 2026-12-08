@@ -75,30 +75,29 @@ def load_heloc(path=None, variant: str = "special_values") -> Heloc:
 def _encode_special_values(
     features: dict[str, np.ndarray],
 ) -> tuple[list[str], dict[str, np.ndarray], dict]:
-    """Insert indicator columns for the special values and standardise the features.
+    """Add indicator columns for the special values and standardise the features.
 
-    The indicator columns of the feature at position ``p`` of the *original*
-    features are inserted at positions ``p + 1, p + 2, ...`` of the growing
-    list of columns;
-    the column order therefore drifts after the first insertion.
+    The indicator columns of a feature (``<feature>_<special value>``) follow
+    the feature.
     """
-    names = list(features)
-    encoded = {name: values.astype(float) for name, values in features.items()}
+    names = []
+    encoded = {}
     scalers = {}
-    for position, (column, values) in enumerate(features.items()):
-        if values.min() < 0:
-            for offset, special in enumerate(np.unique(values[values < 0]), start=1):
-                name = f"{column}_{special}"
-                names.insert(position + offset, name)
-                encoded[name] = (values == special) * 1.0
-            encoded[column][values < 0] = 0.0
+    for column, values in features.items():
+        names.append(column)
+        values = values.astype(float)
+        specials = np.unique(values[values < 0])
+        for special in specials:
+            name = f"{column}_{int(special)}"
+            names.append(name)
+            encoded[name] = (values == special) * 1.0
+        values[values < 0] = 0.0
         scaler = StandardScaler()
-        encoded[column] = scaler.fit_transform(encoded[column].reshape(-1, 1)).ravel()
+        encoded[column] = scaler.fit_transform(values.reshape(-1, 1)).ravel()
         scalers[column] = scaler
     return names, encoded, scalers
 
 
 def heloc_subsample(n_rows: int, size: int = 1000, seed: int = 123) -> np.ndarray:
-    """Row indices of the subsample."""
-    state = np.random.RandomState(seed)
-    return state.choice(n_rows, size, replace=False)
+    """Indices of ``size`` rows drawn at random (without replacement) from ``n_rows``."""
+    return np.random.default_rng(seed).choice(n_rows, size, replace=False)

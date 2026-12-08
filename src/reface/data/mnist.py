@@ -48,8 +48,7 @@ def load_mnist_train(images_path=None, labels_path=None) -> tuple[np.ndarray, np
     """Load the official MNIST training set; return raw pixels ``(60000, 784)`` and labels.
 
     Pixels (0-255) and labels are returned as floats.
-    The rows are in the official MNIST order
-    (the first 50,000 equal the training part of Nielsen's ``mnist.pkl.gz``).
+    The rows are in the official MNIST order.
     """
     images_path = verify("mnist_train_images") if images_path is None else images_path
     labels_path = verify("mnist_train_labels") if labels_path is None else labels_path
@@ -76,7 +75,7 @@ class MnistSubset:
 def load_mnist_subset(
     digits: tuple[int, int] = (0, 8),
     n_per_digit: int = 1000,
-    order: str = "default",
+    order: str = "set",
     images_path=None,
     labels_path=None,
 ) -> MnistSubset:
@@ -87,8 +86,9 @@ def load_mnist_subset(
     Parameters
     ----------
     order
-        ``"default"`` orders rows based on the iteration order of a Python set
-        of integers;
+        ``"set"`` (default) orders rows as CPython iterates over the set of
+        their row numbers in the MNIST training set
+        (deterministic, but neither sorted nor grouped by digit);
         ``"sorted"`` orders rows as in the MNIST training set.
     images_path, labels_path
         IDX files to read instead of the catalogued ones.
@@ -97,11 +97,11 @@ def load_mnist_subset(
     images = pixels * (0.99 / 255) + 0.01
     first = np.flatnonzero(labels == digits[0])[:n_per_digit]
     second = np.flatnonzero(labels == digits[1])[:n_per_digit]
-    if order == "default":
+    if order == "set":
         rows = np.array(list({int(i) for i in first}.union({int(i) for i in second})))
     elif order == "sorted":
         rows = np.sort(np.concatenate([first, second]))
     else:
-        raise ValueError("order must be 'default' or 'sorted'.")
+        raise ValueError("order must be 'set' or 'sorted'.")
     y = (labels[rows] == digits[1]).astype(int)
     return MnistSubset(images[rows], y, tuple(digits), rows)

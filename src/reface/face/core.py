@@ -246,6 +246,7 @@ class FACE:
         else:
             self.y_ = None
         self.probabilities_ = np.asarray(self.predictor.predict_proba(self.X_), dtype=float)
+        self.__dict__.pop("_density_statistic", None)  # computed for the previous data
         if self.density is not None:
             self.density.fit(self.X_)
         self.kernel_ = self.graph_builder.build(
@@ -310,7 +311,7 @@ class FACE:
         return mask
 
     def density_statistic(self) -> np.ndarray:
-        """The density statistic of every data point (cached)."""
+        """The density statistic of every data point (cached until the next :meth:`fit`)."""
         if not hasattr(self, "_density_statistic"):
             self._density_statistic = np.asarray(
                 self.density.threshold_statistic(self.X_), dtype=float
@@ -389,7 +390,7 @@ class FACE:
         -------
         list of Counterfactual
             Reachable candidates sorted by path distance
-            (ties keep the solver's order).
+            (ties keep the order of :attr:`ShortestPaths.order`).
         """
         paths = self.shortest_paths(start, individual_conditions)
         candidates = self.candidate_mask(target_class)

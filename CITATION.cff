@@ -1,17 +1,15 @@
 cff-version: 1.2.0
-message: "If you use this code, please cite the paper below."
-title: "FACE: Feasible and actionable counterfactual explanations"
+message: "If you use this software, please cite the paper below."
+type: software
+title: "reFACE: Reimplementation of FACE (Feasible and Actionable Counterfactual Explanations)"
+version: "0.1"
+license: BSD-3-Clause
+repository-code: "https://github.com/So-Cool/reFACE"
 authors:
-  - family-names: Poyiadzi
-    given-names: Rafael
   - family-names: Sokol
     given-names: Kacper
-  - family-names: Santos-Rodriguez
-    given-names: Raul
-  - family-names: De Bie
-    given-names: Tijl
-  - family-names: Flach
-    given-names: Peter
+  - family-names: Poyiadzi
+    given-names: Rafael
 preferred-citation:
   type: conference-paper
   title: "FACE: Feasible and actionable counterfactual explanations"

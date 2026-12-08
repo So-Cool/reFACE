@@ -25,7 +25,8 @@ try:
     from torch import nn
 except ImportError as error:  # pragma: no cover - optional dependency
     raise ImportError(
-        "reface.models needs PyTorch; install it with `uv sync --extra torch`."
+        "reface.models needs PyTorch; install it with `uv sync --extra torch` "
+        "or `pip install 'reFACE[torch]'`."
     ) from error
 
 __all__ = ["DEFAULT_HIDDEN_LAYERS", "EXTRA_HIDDEN_LAYERS", "MLPClassifier", "NeuralNet"]

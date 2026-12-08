@@ -121,7 +121,7 @@ class VanillaCounterfactual:
             probability = float(self.model.predict_proba(x + delta)[0, target_class])
             if self.record_every and n_iter % self.record_every == 0:
                 trajectory.append((x + delta)[0].copy())
-            if n_iter > self.max_iter:
+            if n_iter >= self.max_iter:
                 break
         return VanillaResult(
             x=x[0],

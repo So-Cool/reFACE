@@ -82,3 +82,25 @@ def test_nan_probability_raises():
     # Without the check the lasso path would run max_iter steps per value.
     with pytest.raises(ValueError, match="probability nan"):
         LassoPath(np.linspace(0.001, 0.5, 3)).path(explainer, start, 1)
+
+
+class FlatModel:
+    """A classifier whose probabilities never change."""
+
+    def predict_proba(self, X):
+        return np.tile([0.6, 0.4], (len(np.atleast_2d(X)), 1))
+
+    def predict(self, X):
+        return np.zeros(len(np.atleast_2d(X)), dtype=int)
+
+
+def test_flat_model_stops_without_nan():
+    X, _ = make_gradient_data((0, 1))
+    explainer = GradientExplainer(FlatModel(), X)
+    start = np.array([0.0, 8.0])
+    for optimiser in [
+        SimilarityProjectedAscent(n_steps=10),
+        LaplacianPreconditionedField(n_steps=10),
+    ]:
+        result = explainer.explain(start, 1, optimiser)
+        assert np.all(np.isfinite(result.trajectory)) and result.n_steps == 0

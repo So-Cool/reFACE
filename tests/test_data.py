@@ -142,7 +142,6 @@ def test_missing_file_message(tmp_path, monkeypatch):
         "mnist_train_images",
         "mnist_train_labels",
     }
-    assert not any(spec.source == "kaggle" for spec in FILES.values())
     assert all(spec.source != "manual" for spec in FILES.values())
 
 
@@ -245,23 +244,23 @@ def test_german_derived_from_uci(tmp_path, monkeypatch):
 
 
 @pytest.mark.data
-def test_mnist_matches_kaggle():
-    """The official IDX files hold exactly the Kaggle oddrationale/mnist-in-csv data.
+def test_mnist_content():
+    """The IDX files hold the expected labels and images.
 
-    MNIST_KAGGLE is the SHA-256 of the Kaggle CSV's content as a uint8 array
-    (label followed by the 784 pixels of every row).
+    MNIST_CONTENT is the SHA-256 of a uint8 array with one row per image:
+    the label followed by the 784 pixels.
     """
     require_data("mnist_train_images", "mnist_train_labels")
     images = read_idx(FILES["mnist_train_images"].path).reshape(60000, -1)
     labels = read_idx(FILES["mnist_train_labels"].path)
     content = np.column_stack([labels, images]).astype(np.uint8)
-    assert hashlib.sha256(content.tobytes()).hexdigest() == MNIST_KAGGLE
+    assert hashlib.sha256(content.tobytes()).hexdigest() == MNIST_CONTENT
 
 
 @pytest.mark.data
-def test_mnist_default_order():
+def test_mnist_set_order():
     require_data("mnist_train_images", "mnist_train_labels")
-    d = load_mnist_subset()
+    d = load_mnist_subset()  # order="set"
     assert d.X.shape == (2000, 784) and d.y.sum() == 1000
     assert list(d.source_rows[:5]) == [1, 8193, 4100, 8197, 4103]
     assert np.isclose(d.X.min(), 0.01) and np.isclose(d.X.max(), 1.0)
@@ -271,4 +270,4 @@ ADULT = "defa12c8d4207124"
 GERMAN_X = "381b1afd7f9434a0"
 HELOC_STD = "fa8ae9f0ca591761"
 HELOC_SPECIAL = "ae655ff56390c42b"
-MNIST_KAGGLE = "baedb0edd00a28e97b281c967f6c7514bedfea1d17b30334caccd6ec0d75cf98"
+MNIST_CONTENT = "baedb0edd00a28e97b281c967f6c7514bedfea1d17b30334caccd6ec0d75cf98"

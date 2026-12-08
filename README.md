@@ -38,6 +38,9 @@ There are two optional extras:
 
 ## Quick start
 
+The example network needs the `torch` extra;
+any scikit-learn-style classifier with `predict_proba` works as well.
+
 ```py
 from reface import FACE
 from reface.data import make_toy2_data

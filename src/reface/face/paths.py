@@ -41,8 +41,9 @@ class ShortestPaths:
         Predecessor of every node on its shortest path
         (``-1`` for the source and unreachable nodes).
     order
-        Reached nodes (excluding the source) in the order the solver reports
-        them;
+        Reached nodes (excluding the source):
+        in index order for :class:`ScipyDijkstra` and
+        in the order in which nodes are first reached for :class:`Dijkstra`;
         :class:`~reface.face.FACE` uses it to break ties when sorting.
     """
 
@@ -76,7 +77,18 @@ class PathSolver(ABC):
 
 
 class ScipyDijkstra(PathSolver):
-    """Dijkstra's algorithm from :mod:`scipy.sparse.csgraph`."""
+    """Dijkstra's algorithm from :mod:`scipy.sparse.csgraph`.
+
+    Parameters
+    ----------
+    include_sink_nodes
+        ``True`` to report all reachable nodes;
+        ``False`` to treat nodes without outgoing edges as unreachable
+        (as :class:`Dijkstra` does).
+    """
+
+    def __init__(self, include_sink_nodes: bool = True):
+        self.include_sink_nodes = include_sink_nodes
 
     def solve(self, graph, source):
         matrix = graph.to_csr()
@@ -91,11 +103,18 @@ class ScipyDijkstra(PathSolver):
         )
         predecessors = predecessors.astype(int)
         predecessors[predecessors < 0] = -1
+        if not self.include_sink_nodes:
+            # No path passes through a node without outgoing edges,
+            # so dropping such nodes leaves the other paths unchanged.
+            sinks = np.diff(matrix.indptr) == 0
+            sinks[int(source)] = False
+            distances[sinks] = np.inf
+            predecessors[sinks] = -1
         order = [int(i) for i in np.flatnonzero(np.isfinite(distances)) if i != source]
         return ShortestPaths(int(source), distances, predecessors, order)
 
     def __repr__(self) -> str:
-        return "ScipyDijkstra()"
+        return f"ScipyDijkstra(include_sink_nodes={self.include_sink_nodes})"
 
 
 class Dijkstra(PathSolver):
@@ -170,7 +189,7 @@ def get_solver(solver: str | PathSolver, include_sink_nodes: bool = True) -> Pat
     if isinstance(solver, PathSolver):
         return solver
     if solver == "scipy":
-        return ScipyDijkstra()
+        return ScipyDijkstra(include_sink_nodes=include_sink_nodes)
     if solver == "python":
         return Dijkstra(include_sink_nodes=include_sink_nodes)
     raise ValueError(f"Unknown solver {solver!r}; use 'scipy' or 'python'.")

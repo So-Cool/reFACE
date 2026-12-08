@@ -15,6 +15,9 @@ keywords = ["FACE", "counterfactual explanations", "explainable AI", "XAI",
 classifiers = [
   "Operating System :: OS Independent",
   "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
   "Topic :: Scientific/Engineering :: Artificial Intelligence",
   "Intended Audience :: Science/Research",
 ]
@@ -36,6 +39,8 @@ torch = ["torch>=2.5"]  # CPU-only build, see [tool.uv.sources]
 notebook = ["jupyterlab>=4.2"]
 
 [project.urls]
+Repository = "https://github.com/So-Cool/reFACE"
+Issues = "https://github.com/So-Cool/reFACE/issues"
 Paper = "https://doi.org/10.1145/3375627.3375850"
 
 [dependency-groups]

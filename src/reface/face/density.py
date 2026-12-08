@@ -54,7 +54,7 @@ class KDEDensity(DensityEstimator):
     bandwidths
         Grid of candidate bandwidths (default ``10 ** linspace(-2, 1, 31)``).
     cv
-        Cross-validation folds passed to ``GridSearchCV`` (``None`` to 5).
+        Cross-validation folds passed to ``GridSearchCV`` (``None`` means 5).
     kernel
         Kernel name understood by :class:`~sklearn.neighbors.KernelDensity`.
     """

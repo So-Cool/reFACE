@@ -132,3 +132,24 @@ def test_reference_alias():
     assert preset_kwargs("reference", "knn").keys() == preset_kwargs("2020v1", "knn").keys()
     with pytest.raises(ValueError, match="Unknown preset"):
         describe_preset("1999v1")
+
+
+def test_refit_recomputes_density_statistic(toy_data, sk_model):
+    X, y = toy_data
+    face = FACE(sk_model, "kde", epsilon=0.5, density_threshold=1e-3).fit(X, y)
+    face.explain(0, 0)
+    face.fit(X[:300], y[:300])
+    assert face.density_statistic().shape == (300,)
+    assert np.array_equal(
+        face.candidate_mask(0),
+        FACE(sk_model, "kde", epsilon=0.5, density_threshold=1e-3)
+        .fit(X[:300], y[:300])
+        .candidate_mask(0),
+    )
+
+
+def test_solvers_receive_include_sink_nodes(step_model):
+    config = FaceConf().but(include_sink_nodes=False)
+    for solver in ("scipy", "python"):
+        face = FACE(step_model, "egraph", epsilon=1.0, solver=solver, config=config)
+        assert face.solver.include_sink_nodes is False

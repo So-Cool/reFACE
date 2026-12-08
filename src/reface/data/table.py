@@ -73,7 +73,7 @@ def read_csv(
     Blank lines are skipped.
     Without a header, the first element is an empty list.
     """
-    with open(path, newline="") as handle:
+    with open(path, newline="", encoding="utf-8") as handle:
         records = [row for row in csv.reader(handle, delimiter=delimiter) if row]
     if not header:
         return [], records

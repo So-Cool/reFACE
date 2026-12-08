@@ -188,7 +188,10 @@ class DensityWeightedAscent(Optimiser):
                     self.rho * q ** (self.rho - 1) * self.alpha * p * grad_q
                 )
             if self.normalise:
-                direction = direction / np.linalg.norm(direction)
+                norm = np.linalg.norm(direction)
+                if norm == 0 or not np.isfinite(norm):
+                    break  # no direction to follow
+                direction = direction / norm
             previous = direction
             x = x + self.step_size * direction
             trajectory.append(x.copy())
@@ -257,7 +260,10 @@ class SimilarityProjectedAscent(Optimiser):
             s = self._mean_similarity(explainer, x)
             similarity = self._start_similarity(explainer, x0, x, s)
             if self.normalise:
-                grad_p = grad_p / np.linalg.norm(grad_p)
+                norm = np.linalg.norm(grad_p)
+                if norm == 0 or not np.isfinite(norm):
+                    break  # no direction to follow
+                grad_p = grad_p / norm
             x = x + self.step_size * grad_p
             if not self.freeze_similarity_update:
                 s = self._mean_similarity(explainer, x)
@@ -268,7 +274,10 @@ class SimilarityProjectedAscent(Optimiser):
                 if counter > self.max_projection_steps:
                     break
                 grad_s = self._similarity_gradient(explainer, x, s)
-                x = x + self.similarity_step_size * grad_s / np.linalg.norm(grad_s)
+                norm = np.linalg.norm(grad_s)
+                if norm == 0 or not np.isfinite(norm):
+                    break  # no direction to follow
+                x = x + self.similarity_step_size * grad_s / norm
                 if not self.freeze_similarity_update:
                     s = self._mean_similarity(explainer, x)
                     similarity = self._start_similarity(explainer, x0, x, s)
@@ -329,7 +338,10 @@ class LaplacianPreconditionedField(Optimiser):
         trajectory = [x.copy()]
         for _ in range(self.n_steps):
             M = self.direction(explainer, x, target_class)
-            x = x - self.step_size * M / np.linalg.norm(M)
+            norm = np.linalg.norm(M)
+            if norm == 0 or not np.isfinite(norm):
+                break  # no direction to follow
+            x = x - self.step_size * M / norm
             trajectory.append(x.copy())
         return trajectory
 

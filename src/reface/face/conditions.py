@@ -52,6 +52,9 @@ class EdgeCondition(ABC):
     def __and__(self, other: EdgeCondition | Callable) -> AllOf:
         return AllOf([self, other])
 
+    def __rand__(self, other: Callable) -> AllOf:
+        return AllOf([other, self])
+
 
 class FunctionCondition(EdgeCondition):
     """Wrap a pairwise callable; evaluated pair by pair."""

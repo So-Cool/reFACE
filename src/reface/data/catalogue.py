@@ -96,7 +96,7 @@ def adult_from_uci(raw: bytes) -> bytes:
     return ("\n".join(lines) + "\n").encode("ascii")
 
 
-#: Codes of ``german.data`` mapped to the values of the Kaggle German credit file.
+#: Codes of ``german.data`` mapped to the values of ``german_credit_data.csv``.
 _GERMAN_SEX = {"A91": "male", "A92": "female", "A93": "male", "A94": "male", "A95": "female"}
 _GERMAN_JOB = {"A171": "0", "A172": "1", "A173": "2", "A174": "3"}
 _GERMAN_HOUSING = {"A151": "rent", "A152": "own", "A153": "free"}
@@ -127,7 +127,7 @@ _GERMAN_RISK = {"1": "good", "2": "bad"}
 def german_from_uci(raw: bytes) -> bytes:
     """Convert UCI's ``german.data`` into ``german_credit_data.csv``.
 
-    The output is a pandas-style index column followed by ``Age, Sex, Job,
+    The output is an unnamed row-index column followed by ``Age, Sex, Job,
     Housing, Saving accounts, Checking account, Credit amount, Duration,
     Purpose, Risk``, decoded from the UCI attribute codes.
     ``Sex`` is derived from the personal status (A91, A93 and A94 are male),

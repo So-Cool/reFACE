@@ -120,6 +120,18 @@ def test_sink_nodes():
     assert 2 not in Dijkstra(include_sink_nodes=False).solve(g, 0).order
 
 
+@pytest.mark.parametrize("include_sink_nodes", [True, False])
+def test_solvers_agree_on_sink_nodes(include_sink_nodes):
+    K = np.zeros((4, 4))
+    K[0, 1] = K[1, 2] = K[0, 3] = K[3, 1] = 1.0  # node 2 has no outgoing edges
+    g = kernel_to_graph(K, undirected=False)
+    python = Dijkstra(include_sink_nodes=include_sink_nodes).solve(g, 0)
+    scipy = ScipyDijkstra(include_sink_nodes=include_sink_nodes).solve(g, 0)
+    assert np.array_equal(python.distances, scipy.distances)
+    assert sorted(python.order) == scipy.order
+    assert (2 in scipy.order) is include_sink_nodes
+
+
 def test_scipy_rejects_negative_weights():
     K = np.array([[0, -1.0], [0, 0]])
     with pytest.raises(ValueError):
@@ -131,6 +143,8 @@ def test_immutable_condition():
     assert c([0, 1], [5, 1]) and not c([0, 1], [0, 2])
     both = c & NonDecreasing([0])
     assert both([0, 1], [5, 1]) and not both([5, 1], [0, 1])
+    reversed_ = (lambda s, t: t[0] >= s[0]) & c  # a plain function on the left
+    assert reversed_([0, 1], [5, 1]) and not reversed_([5, 1], [0, 1])
 
 
 def test_duplicate_points_have_no_nan_edges():

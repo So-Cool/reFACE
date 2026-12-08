@@ -35,7 +35,6 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-torch = ["torch>=2.5"]  # CPU-only build, see [tool.uv.sources]
 notebook = ["jupyterlab>=4.2"]
 
 [project.urls]
@@ -58,15 +57,6 @@ dev = [
 [tool.uv]
 # Compile bytecode when installing packages
 compile-bytecode = true
-
-# CPU-only PyTorch across platforms
-[tool.uv.sources]
-torch = [{ index = "pytorch-cpu" }]
-
-[[tool.uv.index]]
-name = "pytorch-cpu"
-url = "https://download.pytorch.org/whl/cpu"
-explicit = true
 
 [build-system]
 requires = ["hatchling>=1.26"]

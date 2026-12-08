@@ -30,10 +30,75 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 import numpy as np
+from scipy.special import expit
 
 from ..labels import label_columns, model_classes
 
-__all__ = ["VanillaCounterfactual", "VanillaResult", "median_absolute_deviation"]
+__all__ = [
+    "VanillaCounterfactual",
+    "VanillaResult",
+    "median_absolute_deviation",
+    "probability_gradient",
+]
+
+_ACTIVATIONS = {
+    # activation: (function, derivative expressed with its input z)
+    "identity": (lambda z: z, lambda z: np.ones_like(z)),
+    "logistic": (expit, lambda z: expit(z) * (1 - expit(z))),
+    "tanh": (np.tanh, lambda z: 1 - np.tanh(z) ** 2),
+    "relu": (lambda z: np.maximum(z, 0), lambda z: (z > 0).astype(float)),
+}
+
+
+def _is_sklearn_mlp(model) -> bool:
+    return (
+        hasattr(model, "coefs_")
+        and hasattr(model, "intercepts_")
+        and getattr(model, "activation", None) in _ACTIVATIONS
+        and getattr(model, "out_activation_", None) in ("logistic", "softmax")
+        and (model.out_activation_ == "softmax" or len(getattr(model, "classes_", [])) == 2)
+    )
+
+
+def _mlp_probability_gradient(model, x: np.ndarray, column: int):
+    """Probability of a class and its input gradient for scikit-learn's MLPClassifier."""
+    function, derivative = _ACTIVATIONS[model.activation]
+    hidden, inputs = x, []
+    for weights, bias in zip(model.coefs_[:-1], model.intercepts_[:-1], strict=True):
+        inputs.append(hidden @ weights + bias)
+        hidden = function(inputs[-1])
+    output = hidden @ model.coefs_[-1] + model.intercepts_[-1]
+    if model.out_activation_ == "logistic":  # binary: P(class 1) = sigmoid(output)
+        p1 = float(expit(output[0]))
+        p = p1 if column == 1 else 1 - p1
+        d_output = np.array([p1 * (1 - p1) * (1 if column == 1 else -1)])
+    else:
+        exp = np.exp(output - output.max())
+        probabilities = exp / exp.sum()
+        p = probabilities[column]
+        d_output = p * (np.eye(len(probabilities))[column] - probabilities)
+    gradient = model.coefs_[-1] @ d_output
+    for weights, z in zip(reversed(model.coefs_[:-1]), reversed(inputs), strict=True):
+        gradient = weights @ (gradient * derivative(z))
+    return float(p), gradient
+
+
+def probability_gradient(model, x: np.ndarray, column: int, step: float = 1e-4):
+    """The model's probability of a class at ``x`` and its gradient with respect to ``x``.
+
+    ``column`` is the class's column of ``predict_proba``.
+    The gradient is exact for scikit-learn's
+    :class:`~sklearn.neural_network.MLPClassifier` and
+    estimated with central finite differences of size ``step`` otherwise.
+    """
+    x = np.asarray(x, dtype=float).ravel()
+    if _is_sklearn_mlp(model):
+        return _mlp_probability_gradient(model, x, column)
+    shifts = step * np.identity(len(x))
+    up = model.predict_proba(x + shifts)[:, column]
+    down = model.predict_proba(x - shifts)[:, column]
+    p = float(model.predict_proba(x.reshape(1, -1))[0, column])
+    return p, (up - down) / (2 * step)
 
 
 def _nonzero(mad) -> np.ndarray:
@@ -67,9 +132,11 @@ class VanillaCounterfactual:
     Parameters
     ----------
     model
-        A model with ``predict_proba`` and
-        ``probability_loss_gradient(X, column)``, e.g.,
-        :class:`reface.models.MLPClassifier`.
+        A fitted probabilistic classifier with ``predict_proba``.
+        For scikit-learn's :class:`~sklearn.neural_network.MLPClassifier` the
+        gradient of the probability is computed exactly
+        (by backpropagation through its weights);
+        for other models it is estimated with central finite differences.
     penalty
         Initial weight :math:`\\lambda` of the distance term.
     penalty_decay
@@ -89,6 +156,8 @@ class VanillaCounterfactual:
         Maximum number of steps.
     record_every
         Store every ``record_every``-th iterate in ``trajectory`` (0 = never).
+    finite_difference_step
+        Step of the finite differences (models other than scikit-learn MLPs).
     """
 
     def __init__(
@@ -102,6 +171,7 @@ class VanillaCounterfactual:
         step_size: float = 1e-3,
         max_iter: int = 100_000,
         record_every: int = 0,
+        finite_difference_step: float = 1e-4,
     ):
         self.model = model
         self.penalty = penalty
@@ -112,6 +182,7 @@ class VanillaCounterfactual:
         self.step_size = step_size
         self.max_iter = max_iter
         self.record_every = record_every
+        self.finite_difference_step = finite_difference_step
 
     def fit(self, X: np.ndarray) -> VanillaCounterfactual:
         """Compute the MAD from ``X`` (if it was not given)."""
@@ -134,7 +205,10 @@ class VanillaCounterfactual:
         penalty = self.penalty
         while probability < self.threshold:
             n_iter += 1
-            _, grad_fit = self.model.probability_loss_gradient(x + delta, column)
+            p, grad_p = probability_gradient(
+                self.model, (x + delta)[0], column, self.finite_difference_step
+            )
+            grad_fit = 2 * (p - 1) * grad_p  # gradient of (p - 1)^2
             # d/d(delta) of [-loss - penalty * sum(|delta| / mad)]
             ascent = -grad_fit - penalty * np.sign(delta) / self.mad
             norm = np.linalg.norm(ascent)

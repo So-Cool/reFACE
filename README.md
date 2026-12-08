@@ -47,25 +47,22 @@ The project compiles Python bytecode at installation
 `uv sync --compile-bytecode` (or `uv pip install --compile-bytecode`)
 can be used to the same effect.
 
-There are two optional extras:
-
-* `notebook` installs Jupyter Lab to allow running the notebooks provided in
-  the [`notebooks/`](notebooks) directory.
-* `torch` installs PyTorch, which is used by FACE's example neural network and
-  a counterfactual baseline.
+The optional `notebook` extra installs Jupyter Lab to allow running the
+notebooks provided in the [`notebooks/`](notebooks) directory.
 
 ## Quick start
 
-The example network needs the `torch` extra;
-any scikit-learn-style classifier with `predict_proba` works as well.
+Any scikit-learn-style classifier with `predict_proba` can be explained,
+e.g., a small neural network:
 
 ```py
+from sklearn.neural_network import MLPClassifier
+
 from reface import FACE
 from reface.data import make_toy2_data
-from reface.models import MLPClassifier
 
 X, y = make_toy2_data()
-model = MLPClassifier(random_state=0).fit(X, y)
+model = MLPClassifier((10, 10), max_iter=1000, random_state=0).fit(X, y)
 
 face = FACE(model, "kde", epsilon=0.5, prediction_threshold=0.75).fit(X, y)
 best = face.explain(len(X) - 1, target_class=0)[0]
@@ -77,7 +74,6 @@ print(best.x, best.distance, best.path)
 | Module             | Contents |
 |--------------------|----------|
 | `reface.data`      | Data set catalogue, download and verification; loaders; synthetic data |
-| `reface.models`    | Example neural network implemented in PyTorch |
 | `reface.baselines` | Baseline counterfactual generator |
 | `reface.face`      | `FACE` and its building blocks: graph builders (`KNNGraph`, `RadiusGraph`), edge weights, weight transforms, density estimators (`KDEDensity`, `KNNDensity`), shortest paths, feasibility conditions (`Immutable`, `NonDecreasing`, ...); presets |
 | `reface.labels`    | Matching class labels with the columns of `predict_proba` |
@@ -128,8 +124,10 @@ is based on the method introduced in the
 [*Counterfactual explanations without opening the black box: Automated decisions and the GDPR*][w]
 paper by Wachter et al. (2017).
 It moves the explained instance along the gradient of the model's
-target-class probability, penalised by its MAD-weighted L1 distance from the
-starting point;
+target-class probability
+(computed exactly for scikit-learn's `MLPClassifier` and with finite
+differences for other models),
+penalised by its MAD-weighted L1 distance from the starting point;
 the penalty is relaxed until the probability reaches the desired threshold.
 
 ### FACE configurations
@@ -146,12 +144,13 @@ The following FACE implementation variants are available as *presets*:
 These can be loaded via `FACE.from_preset("2019v2", ...)` like so:
 
 ```py
+from sklearn.neural_network import MLPClassifier
+
 from reface import FACE
 from reface.data import make_toy2_data
-from reface.models import MLPClassifier
 
 X, y = make_toy2_data()
-model = MLPClassifier(random_state=0).fit(X, y)
+model = MLPClassifier((10, 10), max_iter=1000, random_state=0).fit(X, y)
 
 face = FACE.from_preset("2019v2", model, "kde", epsilon=0.5).fit(X, y)
 best = face.explain(len(X) - 1, target_class=0)[0]

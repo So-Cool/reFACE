@@ -1,0 +1,18 @@
+repos:
+  - repo: local
+    hooks:
+      - id: ruff-check
+        name: Lint check
+        entry: uv run ruff check --fix
+        language: system
+        types_or: [python, jupyter]
+      - id: ruff-format
+        name: Lint format
+        entry: uv run ruff format
+        language: system
+        types_or: [python, jupyter]
+      - id: nbstripout
+        name: Strip notebook outputs
+        entry: uv run nbstripout
+        language: system
+        types: [jupyter]

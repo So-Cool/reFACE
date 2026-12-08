@@ -4,8 +4,6 @@ import numpy as np
 import pytest
 
 from reface.face.weights import (
-    AltEpsilonWeight,
-    AltKNNWeight,
     ConstantWeight,
     DensityWeight,
     EpsilonWeight,
@@ -35,27 +33,29 @@ def test_unit_ball_volume():
 
 
 def test_knn_weight_formula():
-    r = 10 / (100 * math.pi)
-    expected = -np.log(r / D) * D
-    assert np.allclose(KNNWeight().compute(D, P, P, ctx()), expected)
+    density = 10 / (100 * math.pi * D**2)  # k / (N V_2 d^2)
+    assert np.allclose(KNNWeight().compute(D, P, P, ctx()), -D * np.log(density))
 
 
 def test_knn_weight_unit_volume_dimension():
-    r = 10 / (100 * 2.0)  # V_1 = 2
-    expected = -D * np.log(r / D)
+    density = 10 / (100 * 2.0 * D)  # V_1 = 2
     got = KNNWeight(volume_dimension=1).compute(D, P, P, ctx())
-    assert np.allclose(got, expected)
+    assert np.allclose(got, -D * np.log(density))
+    assert np.allclose(
+        KNNWeight(n_neighbours=1).compute(D, P, P, ctx()), EpsilonWeight().compute(D, P, P, ctx())
+    )
 
 
 def test_epsilon_weight_formula():
-    expected = -np.log(0.5**2 / D) * D
-    assert np.allclose(EpsilonWeight().compute(D, P, P, ctx()), expected)
+    density = 1 / (100 * math.pi * D**2)  # 1 / (N V_2 d^2)
+    got = EpsilonWeight().compute(D, P, P, ctx())
+    assert np.allclose(got, -D * np.log(density))
+    assert np.allclose(got, EpsilonWeight().compute(D, P, P, ctx(epsilon=5.0)))  # ε-independent
 
 
-def test_alt_weight_formulas():
-    c = (10 / (100 * math.pi)) ** 0.5
-    assert np.allclose(AltKNNWeight().compute(D, P, P, ctx()), D * -np.log(c / D**2))
-    assert np.allclose(AltEpsilonWeight().compute(D, P, P, ctx()), D * -np.log((0.5 / D) ** 2))
+def test_weights_in_high_dimensions():
+    got = KNNWeight(volume_dimension=784).compute(D, P, P, ctx(n_features=784))
+    assert np.all(np.isfinite(got))
 
 
 def test_plain_constant_and_callable_transform():
@@ -70,11 +70,11 @@ def test_density_weight_uses_midpoints():
     tgt = np.array([[2.0, 0.0]])
     seen = {}
 
-    def density(points):
+    def log_density(points):
         seen["p"] = points
-        return np.array([0.5])
+        return np.log([0.5])
 
-    w = DensityWeight().compute(np.array([2.0]), src, tgt, ctx(midpoint_density=density))
+    w = DensityWeight().compute(np.array([2.0]), src, tgt, ctx(midpoint_log_density=log_density))
     assert np.allclose(seen["p"], [[1.0, 0.0]])
     assert np.allclose(w, -np.log(0.5) * 2)
     with pytest.raises(ValueError):

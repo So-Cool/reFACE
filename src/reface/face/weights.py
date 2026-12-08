@@ -5,34 +5,24 @@ the weight of an edge grows with its length and with the sparsity of the data
 around it, so shortest paths prefer short steps through dense regions.
 Two ingredients are needed to compute an edge weight:
 
-1. A **weight transform** :math:`g` that maps a density (or a density
-   proxy) to a cost;
+1. A **weight transform** :math:`g` that maps a density to a cost;
    for example, :math:`g(z) = -\log(z)`, which is :class:`NegLog`.
    Any callable ``z -> cost`` can be used instead;
    wrap it in :class:`CallableTransform` (done automatically by :func:`as_transform`).
 2. An **edge-weight formula** (subclasses of :class:`EdgeWeight`) that combines
    the transform with the edge length and the graph parameters.
 
-Several formulas are implemented
-(they are used by different presets in :mod:`reface.face.presets`):
+The following formulas are implemented:
 
-==========================  =============================================  =====================
-Formula                     Weight :math:`w_{ij}` (``d`` is edge length)   Used by
-==========================  =============================================  =====================
-:class:`ConstantWeight`     :math:`\epsilon` (hop count up to a constant)  ``2019v1`` (ε)
-
-:class:`AltKNNWeight`       :math:`d \cdot g(c / d^m)`,                    ``2019v2`` (kNN)
-                            :math:`c = (k / (N V_m))^{1/m}`
-:class:`AltEpsilonWeight`   :math:`d \cdot g((\epsilon/d)^m)`              ``2019v2`` (ε-graph)
-
-:class:`KNNWeight`          :math:`g(r / d) \cdot d`,                      ``2020v1`` (kNN)
-                            :math:`r = k / (N V_m)`
-:class:`EpsilonWeight`      :math:`g(\epsilon^m / d) \cdot d`              ``2020v1`` (ε-graph)
-
-:class:`PlainWeight`        :math:`g(d)`                                   ``2021v1`` (kNN/ε)
-
-:class:`DensityWeight`      :math:`g(\hat{p}((x_i+x_j)/2)) \cdot d`        KDE graph
-==========================  =============================================  =====================
+=======================  ===============================================  ===================
+Formula                  Weight :math:`w_{ij}`                            Default for
+=======================  ===============================================  ===================
+:class:`KNNWeight`       :math:`d \cdot g(k / (N V_m d^m))`               kNN graph
+:class:`EpsilonWeight`   :math:`d \cdot g(1 / (N V_m d^m))`               ε-graph
+:class:`DensityWeight`   :math:`d \cdot g(\hat{p}((x_i + x_j) / 2))`      KDE graph
+:class:`ConstantWeight`  a constant (:math:`\epsilon` by default)
+:class:`PlainWeight`     :math:`g(d)`
+=======================  ===============================================  ===================
 
 The symbols are:
 :math:`d` -- the edge length;
@@ -40,14 +30,24 @@ The symbols are:
 :math:`N` -- the number of data points;
 :math:`k` -- the number of neighbours of the kNN graph;
 :math:`\epsilon` -- the distance threshold of the graph;
-:math:`\hat{p}` -- the density estimate at the midpoint of the edge
+:math:`\hat{p}` -- a density estimate, here at the midpoint of the edge
 :math:`(x_i, x_j)`;
 :math:`m` -- the dimension of the unit ball, which defaults to the number of
 features; and
 :math:`V_m` -- the volume of the :math:`m`-dimensional unit ball.
-In high dimensions :math:`V_m` may underflow, producing negative weights;
-:class:`KNNWeight` and :class:`EpsilonWeight` accept a ``volume_dimension``
-override.
+
+:class:`KNNWeight` and :class:`EpsilonWeight` estimate the density along an
+edge from the ball whose radius is the edge length:
+a ball of volume :math:`V_m d^m` holding :math:`n` of the :math:`N` data points
+gives the density :math:`n / (N V_m d^m)`.
+For the kNN graph the ball reaching the ``k``-th neighbour holds ``k`` points
+(:math:`n = k`);
+for the ε-graph only the neighbour itself is known to be inside
+(:math:`n = 1`), so ``epsilon`` limits the edges but not their weights.
+With :class:`NegLog`, these weights are negative for edges so short that the
+estimated density exceeds 1.
+In high dimensions :math:`V_m` is tiny, so the estimated densities are huge;
+both formulas accept a ``volume_dimension`` override.
 All computations are done in log space to avoid overflow.
 """
 
@@ -71,8 +71,7 @@ __all__ = [
     "DensityWeight",
     "KNNWeight",
     "EpsilonWeight",
-    "AltKNNWeight",
-    "AltEpsilonWeight",
+    "BallDensityWeight",
     "PlainWeight",
     "ConstantWeight",
     "CallableWeight",
@@ -83,7 +82,7 @@ __all__ = [
 # Weight transforms
 # --------------------------------------------------------------------------- #
 class WeightTransform(ABC):
-    """A monotone map :math:`g` from a (proxy) density to a cost.
+    """A monotone map :math:`g` from a density to a cost.
 
     Subclasses implement :meth:`__call__`.
     :meth:`from_log` evaluates the transform on ``exp(log_value)`` and can be
@@ -162,9 +161,9 @@ class WeightContext:
         ``k`` of a kNN graph (``None`` for other graphs).
     epsilon
         Distance threshold of the graph (``None`` if unbounded).
-    midpoint_density
-        Callable returning the (proxy) density at given points;
-        only set for density-weighted graphs.
+    midpoint_log_density
+        Callable returning the log-density at given points;
+        only set when FACE has a density estimator.
     """
 
     n_samples: int
@@ -172,7 +171,7 @@ class WeightContext:
     transform: WeightTransform
     n_neighbours: int | None = None
     epsilon: float | None = None
-    midpoint_density: Callable[[np.ndarray], np.ndarray] | None = None
+    midpoint_log_density: Callable[[np.ndarray], np.ndarray] | None = None
 
 
 class EdgeWeight(ABC):
@@ -183,7 +182,7 @@ class EdgeWeight(ABC):
     edge) and a :class:`WeightContext`, and returns one weight per edge.
     """
 
-    #: Whether the formula needs ``WeightContext.midpoint_density``.
+    #: Whether the formula needs ``WeightContext.midpoint_log_density``.
     requires_density: bool = False
 
     @abstractmethod
@@ -202,104 +201,82 @@ class EdgeWeight(ABC):
 
 
 class DensityWeight(EdgeWeight):
-    """:math:`g(\\hat{p}(\\text{midpoint})) \\cdot d` KDE-style weight."""
+    """:math:`d \\cdot g(\\hat{p}(\\text{midpoint}))` weight of density-weighted graphs."""
 
     requires_density = True
 
     def compute(self, distances, source, target, context):
-        if context.midpoint_density is None:
+        if context.midpoint_log_density is None:
             raise ValueError("DensityWeight requires a density estimator.")
         midpoints = (source + target) / 2
-        density = np.asarray(context.midpoint_density(midpoints), dtype=float)
-        return context.transform(density) * distances
+        log_density = np.asarray(context.midpoint_log_density(midpoints), dtype=float)
+        return distances * context.transform.from_log(log_density)
 
 
-class _VolumeMixin:
-    volume_dimension: int | None
+class BallDensityWeight(EdgeWeight):
+    r"""Weight :math:`d \cdot g(n / (N V_m d^m))` based on the ball reaching the neighbour.
 
-    def _dimension(self, context: WeightContext) -> int:
-        return self.volume_dimension or context.n_features
-
-
-class KNNWeight(_VolumeMixin, EdgeWeight):
-    """:math:`g(r/d) \\cdot d`, :math:`r = k/(N V_m)` kNN weight.
+    Subclasses define the number of points :math:`n` in the ball
+    (:meth:`n_points`).
 
     Parameters
     ----------
     volume_dimension
-        Dimension ``m`` of the unit ball volume :math:`V_m`;
+        Dimension ``m`` of the ball;
+        defaults to the number of features.
+    """
+
+    def __init__(self, volume_dimension: int | None = None):
+        self.volume_dimension = volume_dimension
+
+    @abstractmethod
+    def n_points(self, context: WeightContext) -> int:
+        """Return the number of data points in the ball."""
+
+    def compute(self, distances, source, target, context):
+        m = self.volume_dimension or context.n_features
+        log_scale = math.log(self.n_points(context)) - math.log(context.n_samples)
+        log_scale -= log_unit_ball_volume(m)
+        with np.errstate(divide="ignore"):
+            log_density = log_scale - m * np.log(distances)
+        return distances * context.transform.from_log(log_density)
+
+
+class KNNWeight(BallDensityWeight):
+    r""":math:`d \cdot g(k / (N V_m d^m))` weight of kNN graphs.
+
+    Parameters
+    ----------
+    volume_dimension
+        Dimension ``m`` of the ball;
         defaults to the number of features.
     n_neighbours
-        Overrides the ``k`` used in ``r`` (by default the graph's ``k``).
+        Overrides ``k`` (by default the graph's ``k``).
     """
 
     def __init__(self, volume_dimension: int | None = None, n_neighbours: int | None = None):
-        self.volume_dimension = volume_dimension
+        super().__init__(volume_dimension)
         self.n_neighbours = n_neighbours
 
-    def compute(self, distances, source, target, context):
+    def n_points(self, context):
         k = self.n_neighbours or context.n_neighbours
         if k is None:
             raise ValueError("KNNWeight requires the number of neighbours.")
-        log_r = math.log(k) - math.log(context.n_samples)
-        log_r -= log_unit_ball_volume(self._dimension(context))
-        with np.errstate(divide="ignore"):
-            log_value = log_r - np.log(distances)
-        return context.transform.from_log(log_value) * distances
+        return k
 
 
-class EpsilonWeight(_VolumeMixin, EdgeWeight):
-    """:math:`g(\\epsilon^m/d) \\cdot d` ε-graph weight."""
+class EpsilonWeight(BallDensityWeight):
+    r""":math:`d \cdot g(1 / (N V_m d^m))` weight of ε-graphs.
 
-    def __init__(self, volume_dimension: int | None = None):
-        self.volume_dimension = volume_dimension
-
-    def compute(self, distances, source, target, context):
-        if context.epsilon is None:
-            raise ValueError("EpsilonWeight requires epsilon.")
-        m = self._dimension(context)
-        with np.errstate(divide="ignore"):
-            log_value = m * math.log(context.epsilon) - np.log(distances)
-        return context.transform.from_log(log_value) * distances
-
-
-class AltKNNWeight(_VolumeMixin, EdgeWeight):
-    """Alternative kNN weight.
-
-    Defined as :math:`d \\cdot g(c/d^m)`, :math:`c=(k/(N V_m))^{1/m}`.
+    Parameters
+    ----------
+    volume_dimension
+        Dimension ``m`` of the ball;
+        defaults to the number of features.
     """
 
-    def __init__(self, volume_dimension: int | None = None):
-        self.volume_dimension = volume_dimension
-
-    def compute(self, distances, source, target, context):
-        k = context.n_neighbours
-        if k is None:
-            raise ValueError("AltKNNWeight requires the number of neighbours.")
-        m = self._dimension(context)
-        log_c = (math.log(k) - math.log(context.n_samples) - log_unit_ball_volume(m)) / m
-        with np.errstate(divide="ignore"):
-            log_value = log_c - m * np.log(distances)
-        return distances * context.transform.from_log(log_value)
-
-
-class AltEpsilonWeight(EdgeWeight):
-    """Alternative ε-graph weight.
-
-    Defined as :math:`d \\cdot g((\\epsilon/d)^m)`.
-    """
-
-    #: With :class:`NegLog` the weight is zero for edges of length ``epsilon``,
-    #: so fixing every edge length to ``epsilon``
-    #: (``FaceConf.compute_egraph_distance`` disabled) produces an empty graph.
-    zero_at_epsilon = True
-
-    def compute(self, distances, source, target, context):
-        if context.epsilon is None:
-            raise ValueError("AltEpsilonWeight requires epsilon.")
-        with np.errstate(divide="ignore"):
-            log_value = context.n_features * (math.log(context.epsilon) - np.log(distances))
-        return distances * context.transform.from_log(log_value)
+    def n_points(self, context):
+        return 1
 
 
 class PlainWeight(EdgeWeight):

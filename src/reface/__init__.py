@@ -23,11 +23,11 @@ plots
 
 from importlib.metadata import PackageNotFoundError, version
 
-from .face import FACE, Counterfactual, FaceConf
+from .face import FACE, Counterfactual
 
 try:
     __version__ = version("reFACE")
 except PackageNotFoundError:  # pragma: no cover (running from an uninstalled source tree)
     __version__ = "0+unknown"
 
-__all__ = ["FACE", "FaceConf", "Counterfactual", "__version__"]
+__all__ = ["FACE", "Counterfactual", "__version__"]

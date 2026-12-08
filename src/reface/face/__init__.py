@@ -13,15 +13,13 @@ from .conditions import (
     NonDecreasing,
     NonIncreasing,
 )
-from .config import FaceConf
 from .core import FACE, Counterfactual
 from .density import DensityEstimator, KDEDensity, KNNDensity
-from .graph import Graph, GraphBuilder, KNNGraph, RadiusGraph, kernel_to_graph
-from .paths import Dijkstra, PathSolver, ScipyDijkstra, ShortestPaths
-from .presets import PRESETS, preset_kwargs
+from .graph import GraphBuilder, KNNGraph, RadiusGraph, symmetrise
+from .paths import ShortestPaths, shortest_paths
+from .presets import PRESETS, Preset, preset_kwargs
 from .weights import (
-    AltEpsilonWeight,
-    AltKNNWeight,
+    BallDensityWeight,
     CallableWeight,
     ConstantWeight,
     DensityWeight,
@@ -37,8 +35,8 @@ from .weights import (
 __all__ = [
     "FACE",
     "Counterfactual",
-    "FaceConf",
     "PRESETS",
+    "Preset",
     "preset_kwargs",
     "EdgeCondition",
     "FunctionCondition",
@@ -49,15 +47,12 @@ __all__ = [
     "DensityEstimator",
     "KDEDensity",
     "KNNDensity",
-    "Graph",
     "GraphBuilder",
     "KNNGraph",
     "RadiusGraph",
-    "kernel_to_graph",
-    "PathSolver",
-    "ScipyDijkstra",
-    "Dijkstra",
+    "symmetrise",
     "ShortestPaths",
+    "shortest_paths",
     "WeightTransform",
     "NegLog",
     "WeightContext",
@@ -65,8 +60,7 @@ __all__ = [
     "DensityWeight",
     "KNNWeight",
     "EpsilonWeight",
-    "AltKNNWeight",
-    "AltEpsilonWeight",
+    "BallDensityWeight",
     "PlainWeight",
     "ConstantWeight",
     "CallableWeight",

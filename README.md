@@ -70,7 +70,7 @@ print(best.x, best.distance, best.path)
 | `reface.data`      | Data set catalogue, download and verification; loaders; synthetic data |
 | `reface.models`    | Example neural network implemented in PyTorch |
 | `reface.baselines` | Baseline counterfactual generator |
-| `reface.face`      | `FACE` and its building blocks: graph builders (`KNNGraph`, `RadiusGraph`), edge weights, weight transforms, density estimators (`KDEDensity`, `KNNDensity`), path solvers (`ScipyDijkstra`, `Dijkstra`), feasibility conditions (`Immutable`, `NonDecreasing`, ...); presets; `FaceConf` |
+| `reface.face`      | `FACE` and its building blocks: graph builders (`KNNGraph`, `RadiusGraph`), edge weights, weight transforms, density estimators (`KDEDensity`, `KNNDensity`), shortest paths, feasibility conditions (`Immutable`, `NonDecreasing`, ...); presets |
 | `reface.gradient`  | Experimental gradient-based counterfactual search |
 | `reface.plots`     | Plotting functions |
 
@@ -138,17 +138,9 @@ best = face.explain(len(X) - 1, target_class=0)[0]
 print(best.x, best.distance, best.path)
 ```
 
-Additionally, there are various FACE configurations exposed by
-`reface.face.config`, all turned on by default:
-
-| Option                           | `False` | `True` |
-|----------------------------------|---------|--------|
-| `compute_knn_distance`           | Fix every kNN edge length to `epsilon` (paths count hops); only affects a `KNNGraph` with `edges_are_epsilon=True`. | Compute the distances. |
-| `compute_egraph_distance`        | Fix every ε-graph edge length to `epsilon`, which makes `AltEpsilonWeight` zero and the graph empty. | Compute the distances. |
-| `condition_is_directional`       | Evaluate a condition once per pair of nodes, as `c(x_i, x_j)` with `i > j`, and keep or remove both directions of the edge. | Evaluate a condition separately for each direction of every edge. |
-| `personalised_graph_is_directed` | Treat graphs built with individual conditions as undirected. | Respect `FACE(directed=...)` for graphs built with individual conditions. |
-| `include_sink_nodes`             | Only track nodes with at least one outgoing edge. | Reach all nodes, including those with incoming edges only. |
-| `reject_negative_weights`        | Run Dijkstra on negative edge weights. | Raise `ValueError` on negative edge weights. |
+The presets differ in edge weights, neighbourhoods, symmetrisation,
+the bandwidth search of the KDE and candidate selection;
+`reface.face.presets` lists their settings.
 
 ## Notebooks
 
@@ -157,7 +149,7 @@ The plots they produce are placed in `figures/`.
 
 | Notebook                             | Contents |
 |--------------------------------------|----------|
-| `01_quickstart`                      | Explaining an instance; presets; configuration switches |
+| `01_quickstart`                      | Explaining an instance; presets |
 | `02_feasibility_and_personalisation` | Feasibility conditions, per-user constraints |
 | `03_step_by_step`                    | The algorithm stage by stage, using the components |
 | `04_extending_reface`                | Custom density estimators, transforms and conditions |

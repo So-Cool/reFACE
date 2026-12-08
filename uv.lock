@@ -2428,7 +2428,7 @@ wheels = [
 
 [[package]]
 name = "reface"
-version = "0.1"
+version = "0.2"
 source = { editable = "." }
 dependencies = [
     { name = "matplotlib" },

@@ -15,7 +15,7 @@ kNN conditions     after      before     before     before
 ε-graph weight     constant   ε-graph    ε-graph    plain
 symmetrise         union      --         --         --
 KDE bandwidths     100, cv20  10, cv4    default    20, cv5
-density threshold  1e-5       1e-5       --         1e-5
+density quantile   0.1        0.1        --         0.1
 candidates         label      label      predicted  label
 =================  =========  =========  =========  =========
 
@@ -33,7 +33,11 @@ after choosing the nearest neighbours
 cross-validation folds of :class:`~reface.face.density.KDEDensity`; and
 *candidates* refers to ``target_rule``.
 Every preset uses ``prediction_threshold`` 0.6;
-the density threshold only applies to the KDE graph.
+the density quantile (``density_quantile`` of :class:`~reface.face.FACE`)
+only applies to the KDE graph:
+counterfactuals may not be less dense than the least dense tenth of the data
+points.
+Passing ``density_threshold`` instead replaces the preset's quantile.
 """
 
 from __future__ import annotations
@@ -68,7 +72,7 @@ class Preset:
     egraph_weight: type[EdgeWeight] = EpsilonWeight
     symmetrise: str | None = None
     kde: dict[str, Any] = field(default_factory=dict)
-    kde_density_threshold: float | None = 1e-5
+    kde_density_quantile: float | None = 0.1
     target_rule: str = "label"
 
 
@@ -88,7 +92,7 @@ PRESETS: dict[str, Preset] = {
     ),
     "2020v1": Preset(
         "reference implementation",
-        kde_density_threshold=None,
+        kde_density_quantile=None,
         target_rule="prediction",
     ),
     "2021v1": Preset(
@@ -145,8 +149,8 @@ def preset_kwargs(preset: str, method: str, **overrides: Any) -> dict[str, Any]:
         kwargs["graph_builder"] = RadiusGraph(epsilon)
         kwargs["edge_weight"] = DensityWeight()
         kwargs["density"] = KDEDensity(**settings.kde)
-        if "density_quantile" not in overrides:
-            kwargs["density_threshold"] = settings.kde_density_threshold
+        if "density_threshold" not in overrides:
+            kwargs["density_quantile"] = settings.kde_density_quantile
     else:
         raise ValueError(f"Unknown method {method!r}.")
     if method != "knn" and epsilon is None:

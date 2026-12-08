@@ -76,6 +76,9 @@ def test_preset_settings():
     assert not knn["graph_builder"].conditions_before_selection
     kde = preset_kwargs("2020v1", "kde", epsilon=0.5, density_threshold=0.1)
     assert kde["density_threshold"] == 0.1 and kde["target_rule"] == "prediction"
+    assert "density_quantile" not in kde  # an explicit threshold replaces the quantile
+    assert preset_kwargs("2019v2", "kde", epsilon=0.5)["density_quantile"] == 0.1
+    assert preset_kwargs("2020v1", "kde", epsilon=0.5)["density_quantile"] is None
     with pytest.raises(ValueError, match="requires epsilon"):
         preset_kwargs("2020v1", "egraph")
 

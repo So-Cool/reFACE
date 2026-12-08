@@ -34,6 +34,11 @@ def test_knn_ties_follow_row_order(line_data):
     assert neighbours(KNNGraph(1).edges(X), 2) == {1}  # 1 and 3 are equally close
 
 
+def test_knn_needs_neighbours():
+    with pytest.raises(ValueError):
+        KNNGraph(0)
+
+
 def test_knn_threshold_and_conditions(line_data):
     X, _ = line_data
     assert neighbours(KNNGraph(3, epsilon=1.5).edges(X), 2) == {1, 3}
@@ -60,6 +65,8 @@ def test_symmetrise():
     assert symmetrise(edges, None) is edges
     assert as_dict(symmetrise(edges, "union")) == {(0, 1): 1, (1, 0): 1, (1, 2): 2, (2, 1): 2}
     assert as_dict(symmetrise(edges, "mutual")) == {(0, 1): 1, (1, 0): 1}
+    repeated = (np.array([0, 0]), np.array([1, 1]), np.array([1.0, 1.0]))
+    assert as_dict(symmetrise(repeated, "mutual")) == {}  # 1 -> 0 does not exist
     with pytest.raises(ValueError):
         symmetrise(edges, "both")
 

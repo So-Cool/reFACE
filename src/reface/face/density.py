@@ -58,7 +58,10 @@ class KDEDensity(DensityEstimator):
     bandwidths
         Grid of candidate bandwidths (default ``10 ** linspace(-2, 1, 31)``).
     cv
-        Cross-validation folds passed to ``GridSearchCV`` (``None`` means 5).
+        Number of cross-validation folds (``None`` means 5);
+        the rows are shuffled before they are split into folds.
+    random_state
+        Seed of the shuffling.
     kernel
         Kernel name understood by :class:`~sklearn.neighbors.KernelDensity`.
     """
@@ -69,15 +72,17 @@ class KDEDensity(DensityEstimator):
         bandwidths: Sequence[float] | None = None,
         cv: int | None = None,
         kernel: str = "gaussian",
+        random_state: int | None = 0,
     ):
         self.bandwidth = bandwidth
         self.bandwidths = bandwidths
         self.cv = cv
         self.kernel = kernel
+        self.random_state = random_state
 
     def fit(self, X):
         # only load scikit-learn when needed
-        from sklearn.model_selection import GridSearchCV
+        from sklearn.model_selection import GridSearchCV, KFold
         from sklearn.neighbors import KernelDensity
 
         X = np.asarray(X, dtype=float)
@@ -89,9 +94,8 @@ class KDEDensity(DensityEstimator):
                 if self.bandwidths is not None
                 else 10 ** np.linspace(-2, 1, 31)
             )
-            search = GridSearchCV(
-                KernelDensity(kernel=self.kernel), {"bandwidth": grid}, cv=self.cv
-            )
+            folds = KFold(self.cv or 5, shuffle=True, random_state=self.random_state)
+            search = GridSearchCV(KernelDensity(kernel=self.kernel), {"bandwidth": grid}, cv=folds)
             search.fit(X)
             self.estimator_ = search.best_estimator_
         self.bandwidth_ = float(self.estimator_.bandwidth)
@@ -102,7 +106,10 @@ class KDEDensity(DensityEstimator):
         return self.estimator_.score_samples(np.asarray(X, dtype=float))
 
     def __repr__(self) -> str:
-        return f"KDEDensity(bandwidth={self.bandwidth!r}, cv={self.cv!r}, kernel={self.kernel!r})"
+        return (
+            f"KDEDensity(bandwidth={self.bandwidth!r}, bandwidths={self.bandwidths!r}, "
+            f"cv={self.cv!r}, kernel={self.kernel!r}, random_state={self.random_state!r})"
+        )
 
 
 class KNNDensity(DensityEstimator):
@@ -111,7 +118,8 @@ class KNNDensity(DensityEstimator):
     The density at a point is :math:`k / (N V_m r_k^m)`,
     where :math:`r_k` is the radius of the smallest ball around the point that
     contains ``k`` of the :math:`N` training points
-    (a training point counts itself),
+    (a training point counts itself, as it does in a kernel density estimate,
+    so ``k`` must be at least 2),
     :math:`V_m` is the volume of the :math:`m`-dimensional unit ball and
     :math:`m` is the number of features (or ``volume_dimension``).
 
@@ -130,8 +138,8 @@ class KNNDensity(DensityEstimator):
 
     def fit(self, X):
         self.X_ = np.asarray(X, dtype=float)
-        if not 1 <= self.k <= len(self.X_):
-            raise ValueError("k must be between 1 and the number of training points.")
+        if not 2 <= self.k <= len(self.X_):
+            raise ValueError("k must be between 2 and the number of training points.")
         return self
 
     def log_density(self, X):

@@ -39,9 +39,14 @@ CLASS_COLOURS = mpl.colors.ListedColormap(["#FF0000", "#0000FF"])
 
 
 def grid_over(X: np.ndarray, step: float = 0.1, margin: float = 0.0):
-    """Mesh grid covering the 2-D data; returns ``(xx, yy, points)``."""
+    """Mesh grid covering the 2-D data; returns ``(xx, yy, points)``.
+
+    The grid spans the data (plus ``margin``) with spacing of at most ``step``.
+    """
     (xmin, ymin), (xmax, ymax) = X.min(axis=0) - margin, X.max(axis=0) + margin
-    xx, yy = np.meshgrid(np.arange(xmin, xmax, step), np.arange(ymin, ymax, step))
+    nx = int(np.ceil((xmax - xmin) / step)) + 1
+    ny = int(np.ceil((ymax - ymin) / step)) + 1
+    xx, yy = np.meshgrid(np.linspace(xmin, xmax, nx), np.linspace(ymin, ymax, ny))
     return xx, yy, np.c_[xx.ravel(), yy.ravel()]
 
 

@@ -122,7 +122,7 @@ class VanillaResult:
     prediction: float
     n_iter: int
     converged: bool
-    penalty: float
+    penalty: float  # the penalty of the last step
     trajectory: list[np.ndarray] = field(default_factory=list)
 
 
@@ -178,22 +178,24 @@ class VanillaCounterfactual:
         self.penalty_decay = penalty_decay
         self.steps_per_penalty = steps_per_penalty
         self.threshold = threshold
-        self.mad = None if mad is None else _nonzero(mad)
+        self.mad = mad
         self.step_size = step_size
         self.max_iter = max_iter
         self.record_every = record_every
         self.finite_difference_step = finite_difference_step
 
     def fit(self, X: np.ndarray) -> VanillaCounterfactual:
-        """Compute the MAD from ``X`` (if it was not given)."""
-        if self.mad is None:
-            self.mad = _nonzero(median_absolute_deviation(X))
+        """Compute the MAD from ``X`` (unless it was given) and store it in ``mad_``."""
+        mad = median_absolute_deviation(X) if self.mad is None else self.mad
+        self.mad_ = _nonzero(mad)
         return self
 
     def explain(self, x: np.ndarray, target_class) -> VanillaResult:
         """Search for a counterfactual of ``x`` in ``target_class`` (a class label)."""
-        if self.mad is None:
-            raise RuntimeError("Call fit() or pass mad=... first.")
+        if not hasattr(self, "mad_"):
+            if self.mad is None:
+                raise RuntimeError("Call fit() or pass mad=... first.")
+            self.mad_ = _nonzero(self.mad)
         x = np.asarray(x, dtype=float).reshape(1, -1)
         probabilities = self.model.predict_proba(x)
         classes = model_classes(self.model, probabilities.shape[1])
@@ -205,18 +207,17 @@ class VanillaCounterfactual:
         penalty = self.penalty
         while probability < self.threshold:
             n_iter += 1
+            penalty = self.penalty * self.penalty_decay ** ((n_iter - 1) // self.steps_per_penalty)
             p, grad_p = probability_gradient(
                 self.model, (x + delta)[0], column, self.finite_difference_step
             )
             grad_fit = 2 * (p - 1) * grad_p  # gradient of (p - 1)^2
             # d/d(delta) of [-loss - penalty * sum(|delta| / mad)]
-            ascent = -grad_fit - penalty * np.sign(delta) / self.mad
+            ascent = -grad_fit - penalty * np.sign(delta) / self.mad_
             norm = np.linalg.norm(ascent)
             if norm == 0 or not np.isfinite(norm):
                 break
             delta = delta + self.step_size * ascent / norm
-            if n_iter % self.steps_per_penalty == 0:
-                penalty *= self.penalty_decay
             probability = float(self.model.predict_proba(x + delta)[0, column])
             if self.record_every and n_iter % self.record_every == 0:
                 trajectory.append((x + delta)[0].copy())

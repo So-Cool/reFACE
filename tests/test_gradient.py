@@ -150,3 +150,10 @@ def test_gradient_explainer_uses_class_labels():
     )  # "zero" is column 1
     path = LassoPath(np.linspace(0.001, 0.5, 2)).path(explainer, np.array([0.0, 8.0]), "zero")
     assert set(path.classes) <= {"one", "zero"}
+
+
+def test_lasso_path_without_target_points():
+    X = np.array([[-2.0, 0.0], [-1.0, 1.0]])
+    explainer = GradientExplainer(FlatModel(), X)
+    x, restarts = LassoPath()._single(explainer, X[0], 1, 10.0)  # FlatModel predicts class 0
+    assert restarts == 0 and np.array_equal(x, X[0])

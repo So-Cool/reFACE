@@ -5,11 +5,13 @@ from sklearn.neural_network import MLPClassifier
 from reface.face import (
     FACE,
     PRESETS,
+    KDEDensity,
     KNNDensity,
     KNNGraph,
     NegLog,
     NonDecreasing,
     PlainWeight,
+    RadiusGraph,
     preset_kwargs,
 )
 from reface.face.presets import describe_preset
@@ -229,3 +231,69 @@ def test_counterfactuals_report_densities(toy_data, sk_model):
         is None
     )
     assert "density_quantile=None" in repr(face)
+
+
+def test_duplicate_points_with_relative_neglog(line_data, step_model):
+    X, y = line_data
+    X, y = np.vstack([X, X[:1]]), np.append(y, y[0])  # a duplicate point
+    for method in ("knn", "egraph"):
+        kw = dict(n_neighbours=2) if method == "knn" else dict(epsilon=1.5)
+        face = FACE(step_model, method, weight_transform=NegLog(relative=True), **kw).fit(X, y)
+        assert np.all(np.isfinite(face.graph_.data)) and face.explain(0, 1)
+
+
+def test_start_index(line_data, step_model):
+    X, y = line_data
+    face = FACE(step_model, "egraph", epsilon=1.0, edge_weight=PlainWeight()).fit(X, y)
+    assert [c.index for c in face.explain(-6, 1)] == [c.index for c in face.explain(0, 1)]
+    assert all(c.index != 5 and c.path[0] == 5 for c in face.explain(-1, 0))
+    with pytest.raises(IndexError):
+        face.explain(6, 1)
+    with pytest.raises(TypeError):
+        face.explain(0.7, 1)
+    with pytest.raises(ValueError, match="row of the fitted data"):
+        face.explain(np.array([0.5, 0.0]), 1)
+    assert len(face.explain(0, 1, n_counterfactuals=2)) == 2
+    many = face.explain_many([0, X[1], -6], 1)
+    assert sorted(many) == [0, 1]
+    assert [c.index for c in many[0]] == [c.index for c in face.explain(0, 1)]
+
+
+def test_counterfactuals_do_not_share_the_data(line_data, step_model):
+    X, y = line_data
+    face = FACE(step_model, "egraph", epsilon=1.0, edge_weight=PlainWeight()).fit(X, y)
+    counterfactual = face.explain(0, 1)[0]
+    counterfactual.x[0] = 100
+    assert face.X_[counterfactual.index, 0] != 100
+
+
+def test_repeated_edges_are_dropped(line_data, step_model):
+    class Repeating(RadiusGraph):
+        def edges(self, X, condition=None):
+            sources, targets, lengths = super().edges(X, condition)
+            return (np.r_[sources, sources], np.r_[targets, targets], np.r_[lengths, lengths])
+
+    X, y = line_data
+    face = FACE(step_model, "egraph", graph_builder=Repeating(1.0), edge_weight=PlainWeight())
+    assert np.allclose(face.fit(X, y).graph_.data, 1)  # not summed
+
+
+def test_knn_density_values():
+    X = np.array([[0.0], [1.0], [3.0]])
+    density = KNNDensity(2).fit(X)
+    # the ball around 0 holding 2 points has radius 1: 2 / (3 * V_1 * 1) with V_1 = 2
+    assert np.isclose(density.density(np.array([[0.0]]))[0], 2 / 6)
+    with pytest.raises(ValueError, match="between 2"):
+        KNNDensity(1).fit(X)
+
+
+def test_kde_bandwidth_does_not_depend_on_row_order(toy_data):
+    X, _ = toy_data
+    shuffled = X[np.random.default_rng(1).permutation(len(X))]
+    assert KDEDensity().fit(X).bandwidth_ == KDEDensity().fit(shuffled).bandwidth_
+
+
+def test_error_suggests_relative_neglog(toy_data, sk_model):
+    X, y = toy_data
+    with pytest.raises(ValueError, match="relative=True"):
+        FACE(sk_model, n_neighbours=10, epsilon=0.8).fit(X, y)

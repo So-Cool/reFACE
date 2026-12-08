@@ -376,7 +376,7 @@ class LassoPath(Optimiser):
     If a whole pass over the features does not increase the target
     probability, the search restarts from the explained point moved
     ``1% * restarts`` of the way towards the nearest training point predicted
-    as the target class.
+    as the target class (it stops if there is no such point).
     A run stops when ``1 - p < threshold``.
 
     Parameters
@@ -434,11 +434,13 @@ class LassoPath(Optimiser):
                         break
             if current < self.threshold or current < before - 1e-6:
                 continue
-            restart += 1  # a whole pass without improvement
             if nearest is None:
                 predicted = explainer.model.predict(explainer.X)
                 candidates = explainer.X[predicted == explainer.classes[column]]
+                if len(candidates) == 0:
+                    break  # no training point of the target class to move towards
                 nearest = candidates[np.argmin(np.linalg.norm(candidates - x0, axis=1))]
+            restart += 1  # a whole pass without improvement
             x = x0 + restart * 0.01 * (nearest - x0)
             current = difference(x)
         return x, restart

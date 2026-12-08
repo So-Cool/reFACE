@@ -8,6 +8,7 @@ from conftest import require_data
 
 from reface.data import (
     TOY_SUBJECT,
+    catalogue,
     heloc_subsample,
     load_adult,
     load_german_credit,
@@ -24,6 +25,7 @@ from reface.data.catalogue import (
     GROUPS,
     ChecksumError,
     MissingDataError,
+    fetch,
     resolve_keys,
     status,
     verify,
@@ -317,3 +319,20 @@ def test_heloc_special_values_become_the_mean():
     assert np.isclose(
         heloc.X[~special & (heloc.frame["MSinceMostRecentDelq"] >= 0), column].mean(), 0
     )
+
+
+def test_fetch_falls_back_to_the_next_mirror(monkeypatch, tmp_path):
+    content = b"a,b\n1,2\n"
+    spec = _fake_file(monkeypatch, tmp_path, b"", sha256=hashlib.sha256(content).hexdigest())
+    spec.path.unlink()
+    monkeypatch.setitem(
+        FILES,
+        "fake",
+        dataclasses.replace(spec, urls=("https://a/x.zip", "https://b/x", "https://c/x")),
+    )
+    downloads = {"https://a/x.zip": b"not a zip", "https://b/x": b"<html>", "https://c/x": content}
+    monkeypatch.setattr(catalogue, "_download", downloads.__getitem__)
+    assert fetch("fake").read_bytes() == content
+    monkeypatch.setattr(catalogue, "_download", lambda url: b"<html>")
+    with pytest.raises(MissingDataError, match="expected"):
+        fetch("fake", force=True)

@@ -23,7 +23,7 @@ def test_vanilla_takes_at_most_max_iter_steps():
 def test_zero_mad_is_replaced():
     X = np.array([[0.0, 1.0], [0.0, 2.0], [0.0, 4.0], [1.0, 3.0]])  # MAD of feature 0 is 0
     search = VanillaCounterfactual(StuckModel(), penalty=0.5, max_iter=3).fit(X)
-    assert np.allclose(search.mad, [1.0, 1.0])
+    assert np.allclose(search.mad_, [1.0, 1.0])
     assert search.explain(np.zeros(2), target_class=1).n_iter == 3  # the search runs
 
 
@@ -47,7 +47,7 @@ def test_penalty_decays_while_the_threshold_is_not_reached():
         mad=np.ones(2),
         max_iter=6,
     )
-    assert search.explain(np.zeros(2), target_class=1).penalty == 0.5 * 0.5**3
+    assert search.explain(np.zeros(2), target_class=1).penalty == 0.5 * 0.5**2
 
 
 def finite_differences(model, x, column, h=1e-6):
@@ -82,4 +82,6 @@ def test_vanilla_moves_towards_target(toy_data, sk_model):
     search = VanillaCounterfactual(sk_model, threshold=0.6).fit(X)
     result = search.explain(start, 0)
     assert result.converged and result.prediction >= 0.6
-    assert np.allclose(search.mad, median_absolute_deviation(X))
+    assert np.allclose(search.mad_, median_absolute_deviation(X))
+    search.fit(10 * X)  # refitting recomputes the MAD
+    assert np.allclose(search.mad_, 10 * median_absolute_deviation(X))

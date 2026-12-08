@@ -305,17 +305,23 @@ def _download(url: str) -> bytes:
 
 
 def _fetch_url(spec: DataFile) -> bytes:
+    """Download the file from the first mirror whose copy has an accepted checksum."""
     errors = []
     for url in spec.urls:
         try:
             payload = _download(url)
-        except OSError as error:
+            if url.endswith(".zip"):
+                with zipfile.ZipFile(io.BytesIO(payload)) as archive:
+                    payload = archive.read(spec.zip_member)
+        except (OSError, zipfile.BadZipFile, KeyError) as error:
             errors.append(f"{url}: {error}")
             continue
-        if url.endswith(".zip"):
-            with zipfile.ZipFile(io.BytesIO(payload)) as archive:
-                payload = archive.read(spec.zip_member)
-        return payload
+        if spec.text:
+            payload = _normalise_newlines(payload)
+        actual = hashlib.sha256(payload).hexdigest()
+        if actual in spec.accepted:
+            return payload
+        errors.append(f"{url}: SHA-256 {actual}, expected {spec.sha256}")
     raise MissingDataError(
         f"Could not download {spec.filename}:\n  " + "\n  ".join(errors) + "\n" + spec.homepage
     )
@@ -324,20 +330,13 @@ def _fetch_url(spec: DataFile) -> bytes:
 def fetch(key: str, force: bool = False) -> Path:
     """Download a file, verify it and return its path.
 
-    An existing file is only verified unless ``force`` is set.
+    The mirrors are tried in order until one provides the expected file;
+    an existing file is only verified unless ``force`` is set.
     """
     spec = _get(key)
     if spec.path.exists() and not force:
         return verify(key)
     payload = _fetch_url(spec)
-    if spec.text:
-        payload = _normalise_newlines(payload)
-    actual = _payload_digest(spec, payload)
-    if actual not in spec.accepted:
-        raise ChecksumError(
-            f"The downloaded {spec.filename} has SHA-256 {actual}, expected {spec.sha256}; "
-            "the source file may have changed. It was not saved."
-        )
     spec.path.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile(dir=spec.path.parent, delete=False) as tmp:
         tmp.write(payload)

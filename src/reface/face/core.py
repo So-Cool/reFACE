@@ -279,7 +279,7 @@ class FACE:
             if self.density_quantile is not None:
                 self.density_threshold_ = float(np.quantile(self.densities_, self.density_quantile))
         edges = self.graph_builder.edges(self.X_, self.edge_conditions)
-        sources, targets, lengths = symmetrise(edges, self.symmetrise)
+        sources, targets, lengths = symmetrise(_unique_edges(edges), self.symmetrise)
         if self.edge_conditions is not None:
             keep = evaluate_condition(self.edge_conditions, self.X_, sources, targets)
             sources, targets, lengths = sources[keep], targets[keep], lengths[keep]
@@ -301,11 +301,16 @@ class FACE:
 
     def _weights(self, sources, targets, lengths) -> np.ndarray:
         """Edge weights; zero-length edges (duplicate points) cost 0."""
-        with np.errstate(invalid="ignore", divide="ignore"):
-            weights = self.edge_weight.compute(
-                lengths, self.X_[sources], self.X_[targets], self._context()
-            )
-        weights = np.where(lengths == 0, 0.0, np.asarray(weights, dtype=float))
+        weights = np.zeros(len(lengths))
+        positive = lengths > 0
+        if positive.any():
+            with np.errstate(invalid="ignore", divide="ignore"):
+                weights[positive] = self.edge_weight.compute(
+                    lengths[positive],
+                    self.X_[sources[positive]],
+                    self.X_[targets[positive]],
+                    self._context(),
+                )
         if np.isnan(weights).any():
             raise ValueError("The edge-weight formula returned NaN.")
         negative = weights < 0
@@ -314,7 +319,9 @@ class FACE:
             raise ValueError(
                 f"{self.n_clipped_} of {len(weights)} edge weights are negative, "
                 "for which shortest paths are not defined. "
-                "Use a different weight transform or formula, or set clip_negative_weights."
+                "Use weight_transform=NegLog(relative=True), which keeps the weights "
+                "non-negative, set clip_negative_weights (e.g., 0) or use a different "
+                "edge-weight formula."
             )
         if self.n_clipped_:
             weights[negative] = self.clip_negative_weights
@@ -357,6 +364,17 @@ class FACE:
     # ------------------------------------------------------------------ #
     # Explaining
     # ------------------------------------------------------------------ #
+    def _index(self, start) -> int:
+        """Index of the explained instance given as an index or a data point."""
+        if isinstance(start, (int, np.integer)) and not isinstance(start, bool):
+            index = int(start)
+            if not -self.n_samples_ <= index < self.n_samples_:
+                raise IndexError(f"Index {index} is out of range for {self.n_samples_} points.")
+            return index % self.n_samples_
+        if np.ndim(start) == 1:
+            return self.index_of(start)
+        raise TypeError("start must be an integer index or a data point (1-D array).")
+
     def index_of(self, point: np.ndarray) -> int:
         """Row index of ``point`` in the fitted data (it must be a data point)."""
         self._check_fitted()
@@ -372,11 +390,11 @@ class FACE:
     ) -> ShortestPaths:
         """Shortest paths from ``start`` (index or data point) to all nodes."""
         self._check_fitted()
-        index = start if np.isscalar(start) else self.index_of(start)
+        index = self._index(start)
         graph = self.graph_
         if individual_conditions is not None:
             graph = self.personalised_graph(individual_conditions)
-        return shortest_paths(graph, int(index))
+        return shortest_paths(graph, index)
 
     def personalised_graph(self, individual_conditions: EdgeCondition | Callable) -> csr_matrix:
         """Copy of the graph without the edges violating per-user conditions."""
@@ -398,7 +416,8 @@ class FACE:
         Parameters
         ----------
         start
-            Index of the explained instance in the fitted data or
+            Index of the explained instance in the fitted data
+            (negative indices count from the end) or
             the instance itself (which must be a row of the data).
         target_class
             Desired class of the counterfactual
@@ -425,7 +444,7 @@ class FACE:
         return [
             Counterfactual(
                 index=int(node),
-                x=self.X_[node],
+                x=self.X_[node].copy(),
                 distance=float(paths.distances[node]),
                 prediction=self._confidence(node, target_class),
                 density=None if self.densities_ is None else float(self.densities_[node]),
@@ -437,9 +456,10 @@ class FACE:
     def explain_many(self, starts, target_class, **kwargs) -> dict[int, list[Counterfactual]]:
         """Explain several instances; returns ``{index: counterfactuals}``."""
         out = {}
+        self._check_fitted()
         for start in starts:
-            index = start if np.isscalar(start) else self.index_of(start)
-            out[int(index)] = self.explain(index, target_class, **kwargs)
+            index = self._index(start)
+            out[index] = self.explain(index, target_class, **kwargs)
         return out
 
     # ------------------------------------------------------------------ #
@@ -464,3 +484,13 @@ class FACE:
             f"density_quantile={self.density_quantile}, target_rule={self.target_rule!r}, "
             f"clip_negative_weights={self.clip_negative_weights})"
         )
+
+
+def _unique_edges(edges):
+    """Drop repeated edges (keeping the first occurrence of every ``i -> j``)."""
+    sources, targets, lengths = edges
+    if len(sources) == 0:
+        return edges
+    _, first = np.unique(np.stack([sources, targets]), axis=1, return_index=True)
+    first = np.sort(first)
+    return sources[first], targets[first], lengths[first]

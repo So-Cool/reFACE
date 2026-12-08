@@ -86,6 +86,8 @@ class KNNGraph(GraphBuilder):
         epsilon: float | None = None,
         conditions_before_selection: bool = True,
     ):
+        if int(n_neighbours) < 1:
+            raise ValueError("n_neighbours must be a positive integer.")
         self.n_neighbours = int(n_neighbours)
         self.epsilon = epsilon
         self.conditions_before_selection = conditions_before_selection
@@ -165,6 +167,8 @@ def symmetrise(edges: Edges, how: str | None) -> Edges:
     if how not in ("union", "mutual"):
         raise ValueError("symmetrise must be None, 'union' or 'mutual'.")
     sources, targets, lengths = edges
+    _, first = np.unique(np.stack([sources, targets]), axis=1, return_index=True)
+    sources, targets, lengths = sources[first], targets[first], lengths[first]  # no repeats
     pairs = np.concatenate([np.stack([sources, targets]), np.stack([targets, sources])], axis=1)
     lengths = np.concatenate([lengths, lengths])
     unique, first, counts = np.unique(pairs, axis=1, return_index=True, return_counts=True)

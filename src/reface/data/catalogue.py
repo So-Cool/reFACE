@@ -21,7 +21,7 @@ later changes of the repository cannot affect the data set).
 Checksums of text files ignore line endings (CRLF or LF);
 downloaded text files are stored with LF line endings.
 
-Files live in ``<data home>/raw/``, where the data home is the ``REFACE_DATA``
+Files live in the data home, which is the ``REFACE_DATA``
 environment variable or the ``data/`` folder in the repository root.
 Use ``python -m reface.data status`` to see what is missing;
 use ``python -m reface.data fetch`` to download the data sets.
@@ -225,7 +225,7 @@ def data_home() -> Path:
 
 def data_path(filename: str) -> Path:
     """Path of a file inside the data home."""
-    return data_home() / "raw" / filename
+    return data_home() / filename
 
 
 def sha256(path: Path) -> str:

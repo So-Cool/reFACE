@@ -262,7 +262,7 @@ def test_heloc_with_crlf_line_endings(tmp_path, monkeypatch):
     require_data("heloc_data")
     content = FILES["heloc_data"].path.read_bytes()
     monkeypatch.setenv("REFACE_DATA", str(tmp_path))
-    FILES["heloc_data"].path.parent.mkdir(parents=True)
+    FILES["heloc_data"].path.parent.mkdir(parents=True, exist_ok=True)
     FILES["heloc_data"].path.write_bytes(content.replace(b"\n", b"\r\n"))
     assert verify("heloc_data")
     assert digest(load_heloc(variant="standardised").X) == HELOC_STD

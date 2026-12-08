@@ -8,8 +8,16 @@
 > introduced in [this][face] AAAI/ACM AIES research paper.
 
 > [!NOTE]
-> From version 0.2 onwards the implementation diverges from how
-> vanilla FACE works.
+> From version 0.2 onwards reFACE diverges from *vanilla FACE*:
+>
+> * the kNN and $\epsilon$-graph edge weights are derived from the same density
+>   estimate -- the ball whose radius is the edge length holds $k$ data points
+>   in the kNN graph and one in the $\epsilon$-graph -- so $\epsilon$-graph
+>   weights do not depend on $\epsilon$;
+> * graphs can be made symmetric (union or mutual edges), with feasibility
+>   conditions applied afterwards; and
+> * the density threshold can be set relative to the data
+>   (`density_quantile`) and a k-NN density estimate can replace the KDE.
 
 FACE explains a prediction by finding data points of the desired class that
 can be reached from the explained instance along a *high-density path*
@@ -108,8 +116,7 @@ The following data sets are used by this repo:
 | `heloc_data`         | `heloc_dataset_v1.csv`         | GitHub [5teffen/FICO-xML-Challenge][g-heloc] (group `heloc`) | `06_data_exploration` |
 | `heloc_dictionary`   | `heloc_data_dictionary-2.xlsx` | GitHub, optional (group `heloc`)                   | -- |
 
-They are downloaded into `data/raw/` or `$REFACE_DATA/raw/` if the variable is
-set.
+They are downloaded into `data/` or `$REFACE_DATA/` if the variable is set.
 The loaders standardise numerical attributes,
 code ordinal attributes as integers and
 one-hot encode the other categorical attributes.

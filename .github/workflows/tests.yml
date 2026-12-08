@@ -41,7 +41,7 @@ jobs:
           enable-cache: true
       - uses: actions/cache@v4
         with:
-          path: data/raw
+          path: data
           key: data-${{ hashFiles('src/reface/data/catalogue.py') }}
           enableCrossOsArchive: true
       - name: Download and verify the data sets
@@ -64,7 +64,7 @@ jobs:
           enable-cache: true
       - uses: actions/cache/restore@v4
         with:
-          path: data/raw
+          path: data
           key: data-${{ hashFiles('src/reface/data/catalogue.py') }}
           enableCrossOsArchive: true
           fail-on-cache-miss: true
@@ -85,7 +85,7 @@ jobs:
           enable-cache: true
       - uses: actions/cache/restore@v4
         with:
-          path: data/raw
+          path: data
           key: data-${{ hashFiles('src/reface/data/catalogue.py') }}
           enableCrossOsArchive: true
           fail-on-cache-miss: true

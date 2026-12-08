@@ -19,8 +19,6 @@ from collections.abc import Sequence
 
 import numpy as np
 from scipy.spatial.distance import cdist
-from sklearn.model_selection import GridSearchCV
-from sklearn.neighbors import KernelDensity
 
 __all__ = ["DensityEstimator", "KDEDensity", "KNNDensity"]
 
@@ -72,6 +70,10 @@ class KDEDensity(DensityEstimator):
         self.kernel = kernel
 
     def fit(self, X):
+        # only load scikit-learn when needed
+        from sklearn.model_selection import GridSearchCV
+        from sklearn.neighbors import KernelDensity
+
         X = np.asarray(X, dtype=float)
         if self.bandwidth is not None:
             self.estimator_ = KernelDensity(kernel=self.kernel, bandwidth=self.bandwidth).fit(X)

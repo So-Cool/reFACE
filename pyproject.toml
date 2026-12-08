@@ -1,6 +1,6 @@
 [project]
 name = "reFACE"
-version = "0.1"
+version = "0.2"
 description = "Reimplementation of FACE (Feasible and Actionable Counterfactual Explanations)."
 readme = "README.md"
 license = "BSD-3-Clause"
@@ -54,6 +54,10 @@ dev = [
   "ipykernel>=6.29",
   "pre-commit>=3.7",
 ]
+
+[tool.uv]
+# Compile bytecode when installing packages
+compile-bytecode = true
 
 # CPU-only PyTorch across platforms
 [tool.uv.sources]

@@ -233,19 +233,30 @@ class FACE:
         """Build the graph over ``X``.
 
         ``y`` (true labels) is required for ``target_rule="label"``.
+        Labels are matched with the columns of ``predict_proba`` through the
+        predictor's ``classes_`` attribute;
+        without it, the labels must be ``0, 1, ..., n_classes - 1``.
         """
         self.X_ = np.asarray(X, dtype=float)
         self.n_samples_, self.n_features_ = self.X_.shape
+        self.probabilities_ = np.asarray(self.predictor.predict_proba(self.X_), dtype=float)
+        n_classes = self.probabilities_.shape[1]
+        self.classes_ = np.asarray(getattr(self.predictor, "classes_", np.arange(n_classes)))
+        if len(self.classes_) != n_classes:
+            raise ValueError(
+                f"The predictor has {len(self.classes_)} classes but predict_proba "
+                f"returns {n_classes} columns."
+            )
         if y is not None:
             y = np.asarray(y)
             if y.shape[0] != self.n_samples_:
                 raise ValueError("X and y have inconsistent numbers of samples.")
-            self.y_ = y.astype(int)
+            self.y_ = y
+            self.y_columns_ = self._columns(y)
         elif self.target_rule == "label":
             raise ValueError("target_rule='label' requires the labels y.")
         else:
-            self.y_ = None
-        self.probabilities_ = np.asarray(self.predictor.predict_proba(self.X_), dtype=float)
+            self.y_ = self.y_columns_ = None
         self.__dict__.pop("_density_statistic", None)  # computed for the previous data
         if self.density is not None:
             self.density.fit(self.X_)
@@ -296,16 +307,29 @@ class FACE:
     # ------------------------------------------------------------------ #
     # Candidate targets
     # ------------------------------------------------------------------ #
-    def candidate_mask(self, target_class: int) -> np.ndarray:
+    def _columns(self, labels) -> np.ndarray:
+        """The ``predict_proba`` columns of class labels."""
+        index = {label: column for column, label in enumerate(self.classes_.tolist())}
+        labels = np.asarray(labels).tolist()
+        unknown = sorted({label for label in labels if label not in index}, key=str)
+        if unknown:
+            raise ValueError(
+                f"Unknown class labels {unknown}; "
+                f"the predictor's classes are {self.classes_.tolist()}."
+            )
+        return np.array([index[label] for label in labels], dtype=int)
+
+    def candidate_mask(self, target_class) -> np.ndarray:
         """Boolean mask of the data points that qualify as counterfactuals."""
         self._check_fitted()
+        column = int(self._columns([target_class])[0])
         if self.target_rule == "prediction":
-            confidence = self.probabilities_[:, target_class]
+            confidence = self.probabilities_[:, column]
             mask = confidence >= self.prediction_threshold
         else:
-            labels = self.y_
+            labels = self.y_columns_
             confidence = self.probabilities_[np.arange(self.n_samples_), labels]
-            mask = (labels == target_class) & (confidence >= self.prediction_threshold)
+            mask = (labels == column) & (confidence >= self.prediction_threshold)
         if self.density_threshold is not None and self.density is not None:
             mask &= self.density_statistic() >= self.density_threshold
         return mask
@@ -318,9 +342,12 @@ class FACE:
             ).ravel()
         return self._density_statistic
 
-    def _confidence(self, index: int, target_class: int) -> float:
-        label = target_class if self.target_rule == "prediction" else self.y_[index]
-        return float(self.probabilities_[index, label])
+    def _confidence(self, index: int, target_class) -> float:
+        if self.target_rule == "prediction":
+            column = int(self._columns([target_class])[0])
+        else:
+            column = self.y_columns_[index]
+        return float(self.probabilities_[index, column])
 
     # ------------------------------------------------------------------ #
     # Explaining
@@ -379,7 +406,8 @@ class FACE:
             Index of the explained instance in the fitted data or
             the instance itself (which must be a row of the data).
         target_class
-            Desired class of the counterfactual.
+            Desired class of the counterfactual
+            (one of the predictor's ``classes_``).
         individual_conditions
             Extra per-user feasibility condition;
             infeasible edges are removed from a copy of the graph before searching.

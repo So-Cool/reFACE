@@ -7,6 +7,10 @@
 > -- *Feasible and Actionable Counterfactual Explanations* --
 > introduced in [this][face] AAAI/ACM AIES research paper.
 
+> [!NOTE]
+> Note that from version 0.2 onwards the implementation diverges from how
+> vanilla FACE works.
+
 FACE explains a prediction by finding data points of the desired class that
 can be reached from the explained instance along a *high-density path*
 through the data.
@@ -28,6 +32,11 @@ versions 3.11, 3.12 and 3.13 are supported.
 ```sh
 uv sync --all-extras
 ```
+
+The project compiles Python bytecode at installation
+(`compile-bytecode = true` in `pyproject.toml`);
+`uv sync --compile-bytecode` (or `uv pip install --compile-bytecode`)
+can be used to the same effect.
 
 There are two optional extras:
 

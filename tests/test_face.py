@@ -1,5 +1,6 @@
 import numpy as np
 import pytest
+from sklearn.neural_network import MLPClassifier
 
 from reface.face import (
     FACE,
@@ -153,3 +154,22 @@ def test_solvers_receive_include_sink_nodes(step_model):
     for solver in ("scipy", "python"):
         face = FACE(step_model, "egraph", epsilon=1.0, solver=solver, config=config)
         assert face.solver.include_sink_nodes is False
+
+
+def test_class_labels_are_mapped_to_columns(toy_data):
+    """Labels other than 0, ..., n_classes - 1 are matched through ``classes_``."""
+    X, y = toy_data
+    labels = np.where(y == 1, "good", "bad")
+    model = MLPClassifier(max_iter=2000, random_state=0).fit(X, labels)
+    face = FACE(model, "kde", epsilon=0.5, target_rule="label").fit(X, labels)
+    reference = FACE(
+        MLPClassifier(max_iter=2000, random_state=0).fit(X, y),
+        "kde",
+        epsilon=0.5,
+        target_rule="label",
+    ).fit(X, y)
+    found = face.explain(len(X) - 1, "bad")
+    assert [c.index for c in found] == [c.index for c in reference.explain(len(X) - 1, 0)]
+    assert all(labels[c.index] == "bad" for c in found)
+    with pytest.raises(ValueError, match="Unknown class labels"):
+        face.explain(len(X) - 1, 0)

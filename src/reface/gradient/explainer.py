@@ -20,7 +20,6 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 
 import numpy as np
-from sklearn.neighbors import KernelDensity
 
 __all__ = [
     "GradientExplainer",
@@ -167,6 +166,8 @@ class DensityWeightedAscent(Optimiser):
         self.flat_threshold = flat_threshold
 
     def run(self, explainer, x, target_class):
+        from sklearn.neighbors import KernelDensity
+
         kde = KernelDensity(bandwidth=self.bandwidth).fit(explainer.X)
 
         def density(z):

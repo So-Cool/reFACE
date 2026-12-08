@@ -9,8 +9,8 @@ two for ``DEFAULT_HIDDEN_LAYERS`` or five for ``EXTRA_HIDDEN_LAYERS``,
 each of length 10 -- and two output logits, initialised with
 PyTorch's default ``nn.Linear``.
 The training uses Adam (learning rate ``1e-3``), cross-entropy loss and
-100 epochs of mini-batches of 50, applied to a random 75 % of the data
-(``train_test_split`` default) with the remaining 25 % held out.
+100 epochs of mini-batches of 50, applied to all the data
+(optionally, a fraction of the data can be held out for testing).
 
 Requires the optional ``torch`` dependency (``uv sync --extra torch``).
 """
@@ -63,9 +63,9 @@ class MLPClassifier:
     n_epochs, batch_size, learning_rate
         Training settings.
     test_size
-        Fraction of the data held out from training;
-        its accuracy is stored in ``test_accuracy_``.
-        Use ``0`` to train on all data.
+        Fraction of the data held out from training (none by default);
+        the accuracy is stored in ``train_accuracy_`` and,
+        with held-out data, ``test_accuracy_``.
     random_state
         Seed for the split, the initialisation and the mini-batch order.
     """
@@ -76,7 +76,7 @@ class MLPClassifier:
         n_epochs: int = 100,
         batch_size: int = 50,
         learning_rate: float = 1e-3,
-        test_size: float = 0.25,
+        test_size: float = 0.0,
         random_state: int | None = None,
     ):
         self.hidden_layer_sizes = tuple(hidden_layer_sizes)
@@ -145,17 +145,15 @@ class MLPClassifier:
         """Most probable class."""
         return self.classes_[np.argmax(self.logits(X), axis=1)]
 
-    def output_loss_gradient(self, X, target, output: str = "logits"):
-        """Squared error between the outputs and ``target`` and its input gradient.
+    def probability_loss_gradient(self, X, column: int):
+        """Loss ``(p - 1)^2`` of the probability ``p`` of a class and its input gradient.
 
         Parameters
         ----------
         X
             Inputs, shape ``(n, d)``.
-        target
-            Target output vectors, shape ``(n, n_classes)`` (e.g., one-hot).
-        output
-            ``"logits"`` or ``"proba"``.
+        column
+            The class's column of :meth:`predict_proba`.
 
         Returns
         -------
@@ -163,11 +161,7 @@ class MLPClassifier:
         gradient : ndarray of shape (n, d)
         """
         x = self._tensor(X).requires_grad_(True)
-        out = self.module_(x)
-        if output == "proba":
-            out = torch.softmax(out, dim=1)
-        elif output != "logits":
-            raise ValueError("output must be 'logits' or 'proba'.")
-        loss = ((out - torch.as_tensor(np.asarray(target, dtype=np.float32))) ** 2).sum(dim=1)
+        probability = torch.softmax(self.module_(x), dim=1)[:, column]
+        loss = (probability - 1) ** 2
         loss.sum().backward()
         return loss.detach().numpy().astype(float), x.grad.numpy().astype(float)

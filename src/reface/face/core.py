@@ -36,6 +36,7 @@ from dataclasses import dataclass, field
 import numpy as np
 from scipy.sparse import csr_matrix
 
+from ..labels import label_columns, model_classes
 from .conditions import EdgeCondition, evaluate_condition
 from .density import DensityEstimator, KDEDensity
 from .graph import GraphBuilder, KNNGraph, RadiusGraph, symmetrise
@@ -247,13 +248,7 @@ class FACE:
         self.X_ = np.asarray(X, dtype=float)
         self.n_samples_, self.n_features_ = self.X_.shape
         self.probabilities_ = np.asarray(self.predictor.predict_proba(self.X_), dtype=float)
-        n_classes = self.probabilities_.shape[1]
-        self.classes_ = np.asarray(getattr(self.predictor, "classes_", np.arange(n_classes)))
-        if len(self.classes_) != n_classes:
-            raise ValueError(
-                f"The predictor has {len(self.classes_)} classes but predict_proba "
-                f"returns {n_classes} columns."
-            )
+        self.classes_ = model_classes(self.predictor, self.probabilities_.shape[1])
         if y is not None:
             y = np.asarray(y)
             if y.shape[0] != self.n_samples_:
@@ -320,15 +315,7 @@ class FACE:
     # ------------------------------------------------------------------ #
     def _columns(self, labels) -> np.ndarray:
         """The ``predict_proba`` columns of class labels."""
-        index = {label: column for column, label in enumerate(self.classes_.tolist())}
-        labels = np.asarray(labels).tolist()
-        unknown = sorted({label for label in labels if label not in index}, key=str)
-        if unknown:
-            raise ValueError(
-                f"Unknown class labels {unknown}; "
-                f"the predictor's classes are {self.classes_.tolist()}."
-            )
-        return np.array([index[label] for label in labels], dtype=int)
+        return label_columns(self.classes_, labels)
 
     def candidate_mask(self, target_class) -> np.ndarray:
         """Boolean mask of the data points that qualify as counterfactuals."""

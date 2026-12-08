@@ -64,7 +64,10 @@ def test_adult_parsing(tmp_path):
     adult = load_adult(tmp_path / "adult.data")
     assert np.array_equal(adult.rows, [0, 2])  # the row with "?" is dropped
     assert list(adult["salary"]) == [0, 1] and list(adult["sex"]) == [1, 0]
-    assert list(adult["country"]) == [1, 0] and list(adult["employment_type"]) == [0, 2]
+    assert list(adult["country"]) == [1, 0]
+    assert list(adult["employment_type=govt"]) == [1, 0]
+    assert list(adult["employment_type=self_employed"]) == [0, 1]
+    assert list(adult["relationship=Wife"]) == [0, 1] and list(adult["race=White"]) == [1, 1]
 
 
 def test_german_encoding(tmp_path):
@@ -218,7 +221,7 @@ def test_heloc_subsample():
 def test_adult_matches_reference():
     require_data("adult")
     adult = load_adult()
-    assert adult.shape == (30162, 12)
+    assert adult.shape == (30162, 24)
     assert digest(adult.values) == ADULT
     assert len(adult.rows) == 30162 and adult.rows[-1] == 32560  # rows with "?" dropped
     assert adult["salary"].sum() == 7508  # >50K
@@ -285,7 +288,7 @@ def test_mnist_subset():
     assert d.X.min() == 0 and d.X.max() == 1
 
 
-ADULT = "78d6e5ad9d49c023"
+ADULT = "e57d49fa8c9c30bc"
 GERMAN_X = "e96d3536ae9adac1"
 HELOC_STD = "fa8ae9f0ca591761"
 HELOC_SPECIAL = "d7b67ae64084237d"

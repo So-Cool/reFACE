@@ -10,7 +10,7 @@ from reface.models import EXTRA_HIDDEN_LAYERS, MLPClassifier  # noqa: E402
 @pytest.fixture(scope="module")
 def torch_model(toy_data):
     X, y = toy_data
-    return MLPClassifier(n_epochs=30, random_state=0).fit(X, y)
+    return MLPClassifier(n_epochs=30, test_size=0.25, random_state=0).fit(X, y)
 
 
 def test_mlp_probabilities(torch_model, toy_data):
@@ -33,11 +33,17 @@ def test_mlp_extended_architecture(toy_data):
     assert sum(isinstance(m, torch.nn.Linear) for m in model.module_.modules()) == 6
 
 
-@pytest.mark.parametrize("output", ["logits", "proba"])
-def test_loss_gradient_matches_finite_differences(torch_model, output):
+def test_mlp_trains_on_all_data_by_default(toy_data):
+    X, y = toy_data
+    model = MLPClassifier(n_epochs=1, random_state=0).fit(X, y)
+    assert not hasattr(model, "test_accuracy_")
+
+
+@pytest.mark.parametrize("column", [0, 1])
+def test_loss_gradient_matches_finite_differences(torch_model, column):
     x = np.array([[1.0, 2.0]])
-    target = np.array([[1.0, 0.0]])
-    loss, grad = torch_model.output_loss_gradient(x, target, output)
+    loss, grad = torch_model.probability_loss_gradient(x, column)
+    assert np.isclose(loss[0], (torch_model.predict_proba(x)[0, column] - 1) ** 2, atol=1e-6)
     h = 1e-2
     numeric = []
     for i in range(2):
@@ -46,8 +52,8 @@ def test_loss_gradient_matches_finite_differences(torch_model, output):
         down[0, i] -= h
         numeric.append(
             (
-                torch_model.output_loss_gradient(up, target, output)[0][0]
-                - torch_model.output_loss_gradient(down, target, output)[0][0]
+                torch_model.probability_loss_gradient(up, column)[0][0]
+                - torch_model.probability_loss_gradient(down, column)[0][0]
             )
             / (2 * h)
         )

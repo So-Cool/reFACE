@@ -1,18 +1,18 @@
 """The FACE counterfactual explainer.
 
-:class:`FACE` proceeds in four steps:
+:class:`FACE` proceeds in three steps:
 
 1. build a graph over the data
    (k-NN graph, ε-graph or KDE-weighted graph),
    optionally make it symmetric,
    remove infeasible edges (feasibility *conditions*) and
    compute density-aware edge weights;
-2. find the shortest paths from the explained instance;
-3. select candidate counterfactuals, i.e., points of the target class that the
+2. select candidate counterfactuals, i.e., points of the target class that the
    model predicts with confidence ``>= prediction_threshold`` and whose density
    is ``>= density_threshold``; and
-4. return the candidates reachable from the explained instance,
-   sorted by shortest-path distance, together with the paths themselves.
+3. find the shortest paths from the explained instance and return the
+   reachable candidates, sorted by shortest-path distance, together with the
+   paths themselves.
 
 Various :class:`FACE` presets are available through :mod:`reface.face.presets`::
 

@@ -24,7 +24,8 @@ downloaded text files are stored with LF line endings.
 Files live in the data home, which is the ``REFACE_DATA``
 environment variable or the ``data/`` folder in the repository root.
 Use ``python -m reface.data status`` to see what is missing;
-use ``python -m reface.data fetch`` to download the data sets.
+use ``python -m reface.data fetch`` to download the data sets
+(optional files only when named, e.g., ``fetch heloc_dictionary``).
 Groups of files can be addressed by a single name (see :data:`GROUPS`), e.g.,
 ``python -m reface.data fetch mnist``.
 """
@@ -80,6 +81,8 @@ class DataFile:
     checksum is computed (and when they are downloaded).
     ``sha256`` is the checksum of the file :func:`fetch` produces;
     ``also_accepted`` lists checksums of other copies that are accepted too.
+    ``optional`` files are not needed by the loaders;
+    they are fetched or verified only when named (by key or group).
     """
 
     key: str
@@ -91,6 +94,7 @@ class DataFile:
     zip_member: str | None = None
     text: bool = False
     also_accepted: tuple[str, ...] = ()
+    optional: bool = False
 
     @property
     def path(self) -> Path:
@@ -160,7 +164,8 @@ FILES: dict[str, DataFile] = {
             filename="heloc_data_dictionary-2.xlsx",
             sha256="78beea047affca2d06c923c136441ffecce541ebd6bb9bbd9ca9bc26e767c983",
             also_accepted=("60887d67b108bfb0266e3bd32df011fe44847e3e6f12f7e1d6e735e4759c3770",),
-            description="Data dictionary of the HELOC dataset (optional, documentation only).",
+            description="Data dictionary of the HELOC dataset (documentation only).",
+            optional=True,
             urls=(_HELOC_REPO + "heloc_data_dictionary-2.xlsx",),
             homepage="https://github.com/5teffen/FICO-xML-Challenge",
         ),
@@ -190,8 +195,14 @@ GROUPS: dict[str, tuple[str, ...]] = {
 }
 
 
-def resolve_keys(keys: Iterable[str]) -> list[str]:
-    """Expand group names (see :data:`GROUPS`) into file keys, keeping order."""
+def resolve_keys(keys: Iterable[str] | None = None) -> list[str]:
+    """Expand group names (see :data:`GROUPS`) into file keys, keeping order.
+
+    Without ``keys`` (``None`` or empty) all files that are not optional are
+    returned.
+    """
+    if not keys:
+        return [key for key, spec in FILES.items() if not spec.optional]
     resolved: list[str] = []
     for key in keys:
         for item in GROUPS.get(key, (key,)):
@@ -338,13 +349,20 @@ def fetch(key: str, force: bool = False) -> Path:
     return spec.path
 
 
-def status() -> list[dict[str, str]]:
-    """Availability of every file (``ok``, ``missing`` or ``checksum mismatch``)."""
+def status(keys: Iterable[str] | None = None) -> list[dict[str, str]]:
+    """Availability of files (``ok``, ``missing`` or ``checksum mismatch``).
+
+    ``keys`` are file keys or groups;
+    by default every file, optional ones included, is listed.
+    """
     rows = []
-    for key, spec in FILES.items():
+    for key in resolve_keys(keys) if keys else list(FILES):
+        spec = _get(key)
         if not spec.path.exists():
             state = "missing"
         else:
             state = "ok" if digest(key) in spec.accepted else "checksum mismatch"
+        if spec.optional:
+            state += " (optional)"
         rows.append({"key": key, "file": str(spec.path), "status": state})
     return rows

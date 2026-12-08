@@ -27,12 +27,14 @@ through the data.
 It proceeds in three steps:
 
 1. Build a graph over the data:
-   a $k$-nearest-neighbour graph, an $\epsilon$-graph or a KDE-weighted graph.
+   a $k$-nearest-neighbour graph, an $\epsilon$-graph or a KDE-weighted graph
+   without infeasible edges, e.g., those that decrease age.
    Edges are cheap to traverse in dense regions and expensive in sparse ones.
-2. Remove infeasible edges, e.g., those that decrease age.
-3. Return the shortest paths to points the model confidently assigns to the
-   target class (and that lie in dense enough regions) as counterfactual
-   explanations.
+2. Select candidate counterfactuals:
+   points the model confidently assigns to the target class
+   (and that lie in dense enough regions).
+3. Return the shortest paths from the explained instance to the reachable
+   candidates as counterfactual explanations.
 
 ## Installation
 
@@ -61,9 +63,9 @@ e.g., a small neural network:
 from sklearn.neural_network import MLPClassifier
 
 from reface import FACE
-from reface.data import make_toy2_data
+from reface.data import make_toy_data
 
-X, y = make_toy2_data()
+X, y = make_toy_data()
 model = MLPClassifier((10, 10), max_iter=1000, random_state=0).fit(X, y)
 
 face = FACE(model, "kde", epsilon=0.5, prediction_threshold=0.75).fit(X, y)
@@ -100,7 +102,7 @@ The following commands are available to manage the data sets:
 uv run python -m reface.data status        # show download status and target dir
 uv run python -m reface.data fetch adult   # download a data set
 uv run python -m reface.data fetch mnist   # download a group of files
-uv run python -m reface.data fetch         # download all data sets
+uv run python -m reface.data fetch         # download all data sets (not optional files)
 ```
 
 The following data sets are used by this repo:
@@ -153,9 +155,9 @@ These can be loaded via `FACE.from_preset("2019v2", ...)` like so:
 from sklearn.neural_network import MLPClassifier
 
 from reface import FACE
-from reface.data import make_toy2_data
+from reface.data import make_toy_data
 
-X, y = make_toy2_data()
+X, y = make_toy_data()
 model = MLPClassifier((10, 10), max_iter=1000, random_state=0).fit(X, y)
 
 face = FACE.from_preset("2019v2", model, "kde", epsilon=0.5).fit(X, y)

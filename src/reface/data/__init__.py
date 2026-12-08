@@ -30,7 +30,7 @@ from .synthetic import (
     TOY_SUBJECT,
     TOY_TARGETS,
     make_gradient_data,
-    make_toy2_data,
+    make_toy_data,
     make_two_moons_data,
 )
 from .table import Table, read_csv, to_int
@@ -69,7 +69,7 @@ __all__ = [
     "read_idx",
     "TOY_SUBJECT",
     "TOY_TARGETS",
-    "make_toy2_data",
+    "make_toy_data",
     "make_two_moons_data",
     "make_gradient_data",
 ]

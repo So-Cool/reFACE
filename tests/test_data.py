@@ -15,10 +15,11 @@ from reface.data import (
     load_heloc,
     load_mnist_subset,
     make_gradient_data,
-    make_toy2_data,
+    make_toy_data,
     make_two_moons_data,
     read_idx,
 )
+from reface.data.__main__ import main
 from reface.data.catalogue import (
     FILES,
     GROUPS,
@@ -39,22 +40,22 @@ def digest(array, decimals=10):
 
 
 def test_synthetic_shapes():
-    X, y = make_toy2_data()
+    X, y = make_toy_data()
     assert X.shape == (501, 2) and np.array_equal(X[-1], TOY_SUBJECT) and y[-1] == 1
-    assert make_toy2_data(scale=1)[0].shape == (251, 2)
-    assert make_toy2_data(scale=1, add_subject=False)[0].shape == (250, 2)
+    assert make_toy_data(scale=1)[0].shape == (251, 2)
+    assert make_toy_data(scale=1, add_subject=False)[0].shape == (250, 2)
     assert make_two_moons_data()[0].shape == (203, 2)
     assert make_gradient_data()[0].shape == (750, 2)
 
 
 def test_toy_data_is_reproducible():
     # The data are generated with numpy.random.default_rng(123).
-    X, _ = make_toy2_data()
+    X, _ = make_toy_data()
     assert np.allclose(X[0], [-0.3956485401, 2.5968599214], atol=1e-9)
     state = np.random.get_state()[1].copy()  # noqa: NPY002
     make_two_moons_data(), make_gradient_data()
     assert np.array_equal(np.random.get_state()[1], state)  # noqa: NPY002 (untouched)
-    assert not np.array_equal(make_toy2_data(seed=None)[0], make_toy2_data(seed=None)[0])
+    assert not np.array_equal(make_toy_data(seed=None)[0], make_toy_data(seed=None)[0])
 
 
 def test_adult_parsing(tmp_path):
@@ -166,6 +167,9 @@ def test_groups():
         "adult",
     ]
     assert resolve_keys(["heloc"]) == ["heloc_data", "heloc_dictionary"]
+    # Without keys: every file that is not optional.
+    assert resolve_keys() == [key for key in FILES if key != "heloc_dictionary"]
+    assert FILES["heloc_dictionary"].optional
     assert all(key in FILES for keys in GROUPS.values() for key in keys)
     assert not set(GROUPS) & set(FILES)  # a group name would shadow a file key
 
@@ -174,7 +178,7 @@ def test_missing_file_message(tmp_path, monkeypatch):
     monkeypatch.setenv("REFACE_DATA", str(tmp_path))
     with pytest.raises(MissingDataError, match="fetch german"):
         verify("german")
-    assert {row["status"] for row in status()} == {"missing"}
+    assert {row["status"] for row in status()} == {"missing", "missing (optional)"}
     assert set(FILES) == {
         "adult",
         "german",
@@ -354,3 +358,14 @@ def test_table_unknown_column():
     table = Table(np.zeros((2, 1)), ["a"], np.arange(2))
     with pytest.raises(KeyError, match="Unknown column"):
         table["b"]
+
+
+def test_status_and_cli_keys(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("REFACE_DATA", str(tmp_path))
+    assert [row["key"] for row in status(["mnist"])] == ["mnist_train_images", "mnist_train_labels"]
+    assert main(["status", "adult"]) == 0
+    assert capsys.readouterr().out.split()[:2] == ["adult", "missing"]
+    assert main(["status", "bogus"]) == 1
+    assert "unknown" in capsys.readouterr().err
+    assert main(["verify"]) == 1
+    assert "heloc_dictionary" not in capsys.readouterr().err  # optional files are skipped

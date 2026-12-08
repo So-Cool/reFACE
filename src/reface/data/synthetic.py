@@ -9,7 +9,7 @@ from sklearn.preprocessing import StandardScaler
 __all__ = [
     "TOY_SUBJECT",
     "TOY_TARGETS",
-    "make_toy2_data",
+    "make_toy_data",
     "make_two_moons_data",
     "make_gradient_data",
 ]
@@ -36,7 +36,7 @@ def _three_groups(t: int, rng: np.random.Generator) -> tuple[np.ndarray, np.ndar
     return X, y.astype(int)
 
 
-def make_toy2_data(
+def make_toy_data(
     scale: int = 2, seed: int | None = 123, add_subject: bool = True
 ) -> tuple[np.ndarray, np.ndarray]:
     """Toy data set.

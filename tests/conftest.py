@@ -4,13 +4,13 @@ import numpy as np
 import pytest
 from sklearn.neural_network import MLPClassifier
 
-from reface.data import make_toy2_data
+from reface.data import make_toy_data
 from reface.data.catalogue import FILES
 
 
 @pytest.fixture(scope="session")
 def toy_data():
-    return make_toy2_data()
+    return make_toy_data()
 
 
 @pytest.fixture(scope="session")

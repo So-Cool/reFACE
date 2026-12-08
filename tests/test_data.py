@@ -65,13 +65,21 @@ def test_adult_parsing(tmp_path):
         "52, Self-emp-inc, 287927, HS-grad, 9, Married-civ-spouse, Exec-managerial, Wife, "
         "White, Female, 15024, 0, 40, Cuba, >50K\n\n"
     )
-    adult = load_adult(tmp_path / "adult.data")
-    assert np.array_equal(adult.rows, [0, 2])  # the row with "?" is dropped
-    assert list(adult["salary"]) == [0, 1] and list(adult["sex"]) == [1, 0]
-    assert list(adult["country"]) == [1, 0]
-    assert list(adult["employment_type=govt"]) == [1, 0]
-    assert list(adult["employment_type=self_employed"]) == [0, 1]
-    assert list(adult["relationship=Wife"]) == [0, 1] and list(adult["race=White"]) == [1, 1]
+    adult = load_adult(tmp_path / "adult.data", scale=False)
+    assert np.array_equal(adult.frame.rows, [0, 2])  # the row with "?" is dropped
+    assert list(adult.y) == [0, 1]
+    column = dict(zip(adult.columns, adult.X.T, strict=True))
+    assert list(column["sex"]) == [1, 0] and list(column["country"]) == [1, 0]
+    assert list(column["employment_type=govt"]) == [1, 0]
+    assert list(column["employment_type=self_employed"]) == [0, 1]
+    assert list(column["relationship=Wife"]) == [0, 1] and list(column["race=White"]) == [1, 1]
+    assert list(column["age"]) == [39, 52] and list(column["capital-gain"]) == [1, 1]
+    assert list(adult.frame.select([1]).values[0]) == [
+        52, 9, "Married-civ-spouse", "Wife", "White", "Female", 15024, 0, 40, "Cuba",
+        "self_employed", ">50K",
+    ]  # fmt: skip
+    scaled = load_adult(tmp_path / "adult.data")
+    assert np.allclose(scaled.X[:, 0], [-1, 1]) and scaled.means["age"] == 45.5
 
 
 def test_german_encoding(tmp_path):
@@ -225,10 +233,10 @@ def test_heloc_subsample():
 def test_adult_matches_reference():
     require_data("adult")
     adult = load_adult()
-    assert adult.shape == (30162, 24)
-    assert digest(adult.values) == ADULT
-    assert len(adult.rows) == 30162 and adult.rows[-1] == 32560  # rows with "?" dropped
-    assert adult["salary"].sum() == 7508  # >50K
+    assert adult.X.shape == (30162, 23)
+    assert digest(adult.X) == ADULT
+    assert len(adult.frame) == 30162 and adult.frame.rows[-1] == 32560  # rows with "?" dropped
+    assert adult.y.sum() == 7508  # >50K
 
 
 @pytest.mark.data
@@ -292,8 +300,20 @@ def test_mnist_subset():
     assert d.X.min() == 0 and d.X.max() == 1
 
 
-ADULT = "e57d49fa8c9c30bc"
+ADULT = "5444fed9859627fd"
 GERMAN_X = "e96d3536ae9adac1"
 HELOC_STD = "fa8ae9f0ca591761"
-HELOC_SPECIAL = "d7b67ae64084237d"
+HELOC_SPECIAL = "13c808d27751ad40"
 MNIST_CONTENT = "baedb0edd00a28e97b281c967f6c7514bedfea1d17b30334caccd6ec0d75cf98"
+
+
+@pytest.mark.data
+def test_heloc_special_values_become_the_mean():
+    require_data("heloc_data")
+    heloc = load_heloc()
+    column = heloc.columns.index("MSinceMostRecentDelq")
+    special = heloc.X[:, heloc.columns.index("MSinceMostRecentDelq_-7")] == 1
+    assert np.all(heloc.X[special, column] == 0)
+    assert np.isclose(
+        heloc.X[~special & (heloc.frame["MSinceMostRecentDelq"] >= 0), column].mean(), 0
+    )

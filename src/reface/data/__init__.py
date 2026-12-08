@@ -6,7 +6,7 @@ are obtained from;
 ``python -m reface.data fetch [KEY ...]`` downloads the data sets.
 """
 
-from .adult import load_adult
+from .adult import Adult, load_adult
 from .catalogue import (
     FILES,
     GROUPS,
@@ -48,6 +48,7 @@ __all__ = [
     "fetch",
     "verify",
     "status",
+    "Adult",
     "load_adult",
     "GermanCredit",
     "load_german_credit",

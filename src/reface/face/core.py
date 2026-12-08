@@ -72,8 +72,8 @@ class Counterfactual:
         Model confidence used for the prediction threshold (probability of the
         target class or of the true label under ``target_rule="label"``).
     density
-        Density at the counterfactual compared with the density threshold
-        (``None`` if no density threshold is used).
+        Density at the counterfactual
+        (``None`` without a density estimator).
     path
         Node indices from the explained instance to the counterfactual.
     """
@@ -422,14 +422,13 @@ class FACE:
         nodes = nodes[np.argsort(paths.distances[nodes], kind="stable")]
         if n_counterfactuals is not None:
             nodes = nodes[:n_counterfactuals]
-        use_density = self.density_threshold_ is not None
         return [
             Counterfactual(
                 index=int(node),
                 x=self.X_[node],
                 distance=float(paths.distances[node]),
                 prediction=self._confidence(node, target_class),
-                density=float(self.densities_[node]) if use_density else None,
+                density=None if self.densities_ is None else float(self.densities_[node]),
                 path=paths.path(node),
             )
             for node in nodes
@@ -459,5 +458,9 @@ class FACE:
             f"FACE(method={self.method!r}, graph_builder={self.graph_builder!r}, "
             f"edge_weight={self.edge_weight!r}, transform={self.weight_transform!r}, "
             f"density={self.density!r}, symmetrise={self.symmetrise!r}, "
-            f"target_rule={self.target_rule!r})"
+            f"edge_conditions={self.edge_conditions!r}, "
+            f"prediction_threshold={self.prediction_threshold}, "
+            f"density_threshold={self.density_threshold}, "
+            f"density_quantile={self.density_quantile}, target_rule={self.target_rule!r}, "
+            f"clip_negative_weights={self.clip_negative_weights})"
         )

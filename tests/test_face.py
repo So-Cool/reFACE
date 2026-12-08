@@ -211,3 +211,18 @@ def test_relative_neglog_avoids_negative_weights(toy_data, sk_model):
         FACE(sk_model, n_neighbours=10, epsilon=0.8).fit(X, y)
     face = FACE(sk_model, n_neighbours=10, epsilon=0.8, weight_transform=NegLog(relative=True))
     assert face.fit(X, y).graph_.data.min() >= 0 and face.explain(len(X) - 1, 0)
+
+
+def test_counterfactuals_report_densities(toy_data, sk_model):
+    X, y = toy_data
+    face = FACE(sk_model, "kde", epsilon=0.5).fit(X, y)
+    found = face.explain(len(X) - 1, 0)
+    assert found and all(c.density == face.densities_[c.index] for c in found)
+    assert (
+        FACE(sk_model, epsilon=0.8, clip_negative_weights=0)
+        .fit(X, y)
+        .explain(len(X) - 1, 0)[0]
+        .density
+        is None
+    )
+    assert "density_quantile=None" in repr(face)

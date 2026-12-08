@@ -39,8 +39,9 @@ def load_heloc(path=None, variant: str = "special_values") -> Heloc:
         ``"standardised"``: every feature is standardised.
         ``"special_values"``: for every feature with negative *special values*
         (-7, -8, -9: "no record", "no usable trades", ...) one indicator column
-        per special value is inserted, the special values are replaced by 0 and
-        the feature is standardised;
+        per special value is inserted and the feature is standardised with
+        the mean and standard deviation of its valid values, its special
+        values becoming 0 (the mean);
         indicator columns are left unscaled.
     """
     path = verify("heloc_data") if path is None else path
@@ -79,6 +80,9 @@ def _encode_special_values(
 
     The indicator columns of a feature (``<feature>_<special value>``) follow
     the feature.
+    Every feature is standardised with the mean and standard deviation of its
+    valid (non-negative) values;
+    its special values become 0, i.e., the mean of the valid values.
     """
     names = []
     encoded = {}
@@ -91,9 +95,11 @@ def _encode_special_values(
             name = f"{column}_{int(special)}"
             names.append(name)
             encoded[name] = (values == special) * 1.0
-        values[values < 0] = 0.0
-        scaler = StandardScaler()
-        encoded[column] = scaler.fit_transform(values.reshape(-1, 1)).ravel()
+        valid = values >= 0
+        scaler = StandardScaler().fit(values[valid].reshape(-1, 1))
+        standardised = scaler.transform(values.reshape(-1, 1)).ravel()
+        standardised[~valid] = 0.0
+        encoded[column] = standardised
         scalers[column] = scaler
     return names, encoded, scalers
 

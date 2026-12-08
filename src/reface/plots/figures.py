@@ -50,12 +50,18 @@ def _label(ax, point, text):
     )
 
 
-def figure_motivation(X, y, model, subject, targets: Mapping[str, np.ndarray], figsize=(6.4, 4.8)):
+def figure_motivation(
+    X,
+    y,
+    model,
+    subject,
+    targets: Mapping[str, np.ndarray],
+    title: str | None = None,
+    figsize=(6.4, 4.8),
+):
     """Plot the explained point and the hand-picked counterfactuals A, B, C & D."""
     fig, ax = plt.subplots(figsize=figsize)
-    plot_decision_surface(
-        ax, X, y, model, cmap="RdBu", title="Neural Network Classification", point_alpha=0.5
-    )
+    plot_decision_surface(ax, X, y, model, cmap="RdBu", title=title, point_alpha=0.5)
     mark_point(ax, subject)
     for name, target in targets.items():
         ax.arrow(

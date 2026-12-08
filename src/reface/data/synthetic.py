@@ -78,7 +78,7 @@ def make_two_moons_data(seed: int = 123) -> tuple[np.ndarray, np.ndarray]:
 
 
 def make_gradient_data(shift=(0.0, 1.0), seed: int = 99) -> tuple[np.ndarray, np.ndarray]:
-    """Data set for the gradient-explainer prototype with 750 points.
+    """Data set for the experimental gradient explainer with 750 points.
 
     The class-0 band starts at ``shift[1]`` on the first axis and lies at
     height 0.5;

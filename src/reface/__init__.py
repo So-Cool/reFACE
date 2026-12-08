@@ -11,7 +11,7 @@ face
 baselines
     The baseline counterfactuals used for comparison.
 gradient
-    Gradient-based counterfactual search prototype.
+    Experimental gradient-based counterfactual search.
 models
     An example PyTorch neural network with input gradients
     (requires the optional ``torch`` dependency).

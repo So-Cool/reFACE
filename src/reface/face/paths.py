@@ -3,7 +3,7 @@
 Two interchangeable solvers are provided:
 
 * :class:`ScipyDijkstra` (default) -- :func:`scipy.sparse.csgraph.dijkstra`.
-* :class:`Dijkstra` -- bespoke pure-Python implementation of Dijkstra.
+* :class:`Dijkstra` -- pure-Python implementation of Dijkstra.
   It uses a heap keyed by ``(distance, insertion rank)`` to select nodes in
   ``O(E log V)``.
 
@@ -99,7 +99,7 @@ class ScipyDijkstra(PathSolver):
 
 
 class Dijkstra(PathSolver):
-    """Bespoke pure-Python implementation of Dijkstra.
+    """Pure-Python implementation of Dijkstra.
 
     Parameters
     ----------
@@ -114,7 +114,7 @@ class Dijkstra(PathSolver):
 
     def solve(self, graph, source):
         source = int(source)
-        # Node bookkeeping in the original insertion order:
+        # Node bookkeeping in insertion order:
         # keys of the adjacency dict (nodes with outgoing edges) ...
         nodes = [node for node in graph.edges.keys()]
         if self.include_sink_nodes:  # ... plus nodes that only receive edges
@@ -166,11 +166,11 @@ class Dijkstra(PathSolver):
 
 
 def get_solver(solver: str | PathSolver, include_sink_nodes: bool = True) -> PathSolver:
-    """Resolve ``"scipy"`` / ``"python"`` (bespoke) or pass a solver through."""
+    """Resolve ``"scipy"`` / ``"python"`` (pure-Python) or pass a solver through."""
     if isinstance(solver, PathSolver):
         return solver
     if solver == "scipy":
         return ScipyDijkstra()
-    if solver in ("python", "bespoke"):
+    if solver == "python":
         return Dijkstra(include_sink_nodes=include_sink_nodes)
     raise ValueError(f"Unknown solver {solver!r}; use 'scipy' or 'python'.")

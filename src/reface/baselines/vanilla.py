@@ -112,7 +112,7 @@ class VanillaCounterfactual:
         while probability < self.threshold:
             n_iter += 1
             _, grad_fit = self.model.output_loss_gradient(x + delta, target, self.output)
-            # d/d(delta) of [-loss - penalty * sum(|delta| / mad)], as in adv2.py
+            # d/d(delta) of [-loss - penalty * sum(|delta| / mad)]
             ascent = -grad_fit - self.penalty * np.sign(delta) / self.mad
             norm = np.linalg.norm(ascent)
             if norm == 0 or not np.isfinite(norm):

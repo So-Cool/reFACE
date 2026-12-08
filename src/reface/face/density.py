@@ -3,13 +3,13 @@
 A density estimator plays two roles:
 
 * :meth:`DensityEstimator.density` supplies the value fed to the weight
-  transform :math:`\\tilde{f}` at edge midpoints (density-weighted graphs); and
+  transform at edge midpoints (density-weighted graphs); and
 * :meth:`DensityEstimator.threshold_statistic` supplies the value compared with
-  the density threshold :math:`t_d` when selecting candidate counterfactuals.
+  ``density_threshold`` when selecting candidate counterfactuals.
 
 For the KDE -- :class:`KDEDensity` -- both are the estimated density;
-for the k-nearest-neighbour distance proxy (i.e., Growing Spheres)
--- :class:`KNNDensity` -- the two statistics differ.
+for the k-NN radius density proxy -- :class:`KNNDensity` -- the two statistics
+differ.
 """
 
 from __future__ import annotations
@@ -37,7 +37,7 @@ class DensityEstimator(ABC):
         """Return the (proxy) density at the rows of ``X`` (fed to the transform)."""
 
     def threshold_statistic(self, X: np.ndarray) -> np.ndarray:
-        """Return the statistic compared with the density threshold ``t_d``."""
+        """Return the statistic compared with ``density_threshold``."""
         return self.density(X)
 
 
@@ -101,12 +101,16 @@ class KDEDensity(DensityEstimator):
 
 
 class KNNDensity(DensityEstimator):
-    """k-NN distance density proxy (i.e., Growing Spheres).
+    """k-NN radius density proxy.
 
     The score of a point is :math:`-\\log d_{(k)}`, where :math:`d_{(k)}` is
     the ``k``-th smallest distance
     (0-based so for a training point the point itself is :math:`d_{(0)} = 0`)
-    to the training data.
+    to the training data,
+    i.e., the radius of the smallest ball around the point that contains
+    ``k`` other training points.
+    The k-NN density estimate is inversely proportional to the volume of this
+    ball, so the score grows with the (log-)density.
 
     * :meth:`density` returns :math:`\\sigma(-\\log d_{(k)})`; and
     * :meth:`threshold_statistic` returns the raw score using ``k + 1``.

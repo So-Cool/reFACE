@@ -3,14 +3,17 @@
 Each function takes pre-computed results and returns a Matplotlib figure.
 Use :func:`reface.plots.plotting.save_figure` to write PDFs.
 
-============  ==========================  =============================================
-FACE figure   Function                    Demo Notebook (``paper/`` dir)
-============  ==========================  =============================================
-1             :func:`figure_motivation`   ``fig1_motivation``
-2, 3 & 4      :func:`figure_face_paths`   ``fig2_kde``, ``fig3_egraph`` & ``fig4_knn``
-5             :func:`figure_vanilla`      ``fig5_vanilla``
-6             :func:`figure_digit_path`   ``fig6_mnist``
-============  ==========================  =============================================
+==========================  =====================================================
+Function                    Figure
+==========================  =====================================================
+:func:`figure_motivation`   An explained point and hand-picked counterfactuals
+:func:`figure_face_paths`   Shortest FACE paths over the model's decision surface
+:func:`figure_density`      Density surface with optional FACE paths
+:func:`figure_vanilla`      Baseline counterfactuals for several settings
+:func:`figure_digit_path`   MNIST images along a FACE path
+==========================  =====================================================
+
+``notebooks/05_visualisations.ipynb`` demonstrates all of them.
 """
 
 from __future__ import annotations
@@ -48,7 +51,7 @@ def _label(ax, point, text):
 
 
 def figure_motivation(X, y, model, subject, targets: Mapping[str, np.ndarray], figsize=(6.4, 4.8)):
-    """Plot the explained point and the hand-picked counterfactuals A, B, C & D (Figure 1)."""
+    """Plot the explained point and the hand-picked counterfactuals A, B, C & D."""
     fig, ax = plt.subplots(figsize=figsize)
     plot_decision_surface(
         ax, X, y, model, cmap="RdBu", title="Neural Network Classification", point_alpha=0.5
@@ -74,7 +77,7 @@ def figure_motivation(X, y, model, subject, targets: Mapping[str, np.ndarray], f
 def figure_face_paths(
     X, y, model, counterfactuals, n_paths: int = 5, title: str | None = None, figsize=(6.4, 4.8)
 ):
-    """Plot the decision surface with the ``n_paths`` shortest FACE paths (Figures 2, 3 & 4)."""
+    """Plot the decision surface with the ``n_paths`` shortest FACE paths."""
     fig, ax = plt.subplots(figsize=figsize)
     plot_decision_surface(ax, X, y, model, title=title)
     plot_counterfactual_paths(ax, X, counterfactuals, n_paths)
@@ -93,7 +96,7 @@ def figure_density(X, y, density, counterfactuals=(), n_paths: int = 5, figsize=
 def figure_vanilla(
     X, y, model, subject, results: Sequence[tuple[str, np.ndarray]], figsize=(6.4, 4.8)
 ):
-    """Plot the baseline counterfactuals for several settings (Figure 5).
+    """Plot the baseline counterfactuals for several settings.
 
     ``results`` is a sequence of ``(label, counterfactual)`` pairs, e.g.,
     ``("p = 1, t = 0.7", point)``.
@@ -131,7 +134,7 @@ def figure_vanilla(
 
 
 def figure_digit_path(images, path):
-    """Plot the MNIST images along the FACE path (Figure 6); white digits on black, no titles."""
+    """Plot the MNIST images along the FACE path; white digits on black, no titles."""
     fig = plot_digit_path(images, path, cmap="gray")
     fig.subplots_adjust(wspace=0.05)
     return fig

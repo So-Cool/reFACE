@@ -1,4 +1,4 @@
-"""Gradient-based counterfactual search prototype.
+"""Experimental gradient-based counterfactual search.
 
 Gradient-based counterfactual search moves the explained point along
 (finite-difference) gradients of the model's target-class probability,
@@ -353,7 +353,6 @@ class LassoPathResult:
 class LassoPath(Optimiser):
     """Coordinate-wise search over a regularisation path with a soft threshold.
 
-    Port of ``explain_lasso_path``.
     Features are visited cyclically;
     a Newton-like step ``(1 - p) / (∂p/∂x_i)`` is taken only if
     ``|∂p/∂x_i (1 - p)| > reg`` so larger ``reg`` values change fewer

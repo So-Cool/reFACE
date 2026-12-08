@@ -51,8 +51,8 @@ def test_synthetic_shapes():
     assert make_gradient_data()[0].shape == (750, 2)
 
 
-def test_synthetic_reproduces_2019_values():
-    # First point of play_data_example.get_data() with np.random.seed(123).
+def test_toy_data_first_point():
+    # The data are generated with the global NumPy random state seeded with 123.
     X, _ = make_toy2_data()
     assert np.allclose(X[0], [-0.29632551, 6.46469186], atol=1e-7)
 
@@ -188,8 +188,8 @@ def test_heloc_subsample():
     assert np.array_equal(heloc_subsample(10459), state.choice(10459, 1000, replace=False))
 
 
-# Digests of the reference data arrays;
-# the code must reproduce them exactly.
+# Expected digests of the loaded data arrays;
+# the loaders must reproduce them exactly.
 @pytest.mark.data
 def test_adult_matches_reference():
     require_data("adult")

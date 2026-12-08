@@ -6,7 +6,8 @@
    (k-NN graph, ε-graph or KDE-weighted graph);
 2. optionally remove infeasible edges (feasibility *conditions*);
 3. select candidate counterfactuals, i.e., points of the target class that the
-   model predicts with confidence ``>= t_p`` and whose density is ``>= t_d``; and
+   model predicts with confidence ``>= prediction_threshold`` and whose density
+   is ``>= density_threshold``; and
 4. return the candidates reachable from the explained instance,
    sorted by shortest-path distance, together with the paths themselves.
 
@@ -62,7 +63,7 @@ class Counterfactual:
     x
         The counterfactual point.
     distance
-        Shortest-path (f-)distance from the explained instance.
+        Cost of the shortest path from the explained instance.
     prediction
         Model confidence used for the prediction threshold (probability of the
         target class or of the true label under ``target_rule="label"``).
@@ -80,11 +81,6 @@ class Counterfactual:
     density: float | None
     path: list[int] = field(default_factory=list)
 
-    def as_legacy_tuple(self) -> tuple:
-        """Return ``(index, x, distance, value, path)``."""
-        value = self.prediction if self.density is None else (self.prediction, self.density)
-        return (self.index, self.x, self.distance, value, self.path)
-
 
 class FACE:
     """Feasible and Actionable Counterfactual Explanations.
@@ -101,7 +97,8 @@ class FACE:
     epsilon
         Maximum edge length (all methods; required for ``"egraph"`` and ``"kde"``).
     weight_transform
-        :math:`\\tilde{f}`, default :class:`~reface.face.weights.NegLog`.
+        Maps a (proxy) density to a cost;
+        default :class:`~reface.face.weights.NegLog`.
         Any callable is accepted.
     edge_weight
         An :class:`~reface.face.weights.EdgeWeight`;
@@ -126,18 +123,18 @@ class FACE:
     edge_conditions
         Feasibility condition ``c(x_i, x_j)`` applied when building the graph.
     prediction_threshold
-        :math:`t_p`; minimum model confidence of a counterfactual.
+        Minimum model confidence of a counterfactual.
     density_threshold
-        :math:`t_d`; minimum density statistic of a counterfactual
+        Minimum density statistic of a counterfactual
         (only used when a density estimator is available).
     target_rule
         With ``"prediction"`` candidates are points whose predicted
-        probability of the target class is ``>= t_p``.
+        probability of the target class is ``>= prediction_threshold``.
         With ``"label"`` candidates must have the target class as their
         *true label* and the model's probability of that label must be
-        ``>= t_p``.
+        ``>= prediction_threshold``.
     solver
-        ``"scipy"`` or ``"python"`` (bespoke, pure-Python) implementation of
+        ``"scipy"`` or ``"python"`` (pure-Python) implementation of
         Dijkstra;
         also accepts :class:`~reface.face.paths.PathSolver`.
     config

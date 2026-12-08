@@ -1,12 +1,13 @@
 r"""Edge weights for FACE graphs.
 
-FACE approximates the *f-length* of a path through the data by the sum of edge
-weights along a shortest path in a geometric graph.
+FACE scores a path through the data by the sum of its edge weights;
+the weight of an edge grows with its length and with the sparsity of the data
+around it, so shortest paths prefer short steps through dense regions.
 Two ingredients are needed to compute an edge weight:
 
-1. A **weight transform** :math:`\tilde{f}` that maps a density (or a density
+1. A **weight transform** :math:`g` that maps a density (or a density
    proxy) to a cost;
-   for example, :math:`\tilde{f}(z) = -\log(z)`, which is :class:`NegLog`.
+   for example, :math:`g(z) = -\log(z)`, which is :class:`NegLog`.
    Any callable ``z -> cost`` can be used instead;
    wrap it in :class:`CallableTransform` (done automatically by :func:`as_transform`).
 2. An **edge-weight formula** (subclasses of :class:`EdgeWeight`) that combines
@@ -15,28 +16,36 @@ Two ingredients are needed to compute an edge weight:
 Several formulas are implemented
 (they are used by different presets in :mod:`reface.face.presets`):
 
-==========================  ===============================================  =====================
-Formula                     Weight :math:`w_{ij}` (``d`` is edge length)     Used by
-==========================  ===============================================  =====================
-:class:`ConstantWeight`     :math:`\epsilon` (hop count up to a constant)    ``2019v1`` (ε)
+==========================  =============================================  =====================
+Formula                     Weight :math:`w_{ij}` (``d`` is edge length)   Used by
+==========================  =============================================  =====================
+:class:`ConstantWeight`     :math:`\epsilon` (hop count up to a constant)  ``2019v1`` (ε)
 
-:class:`AltKNNWeight`       :math:`d \cdot \tilde{f}(c / d^m)`,              ``2019v2`` (kNN)
-                            :math:`c = (k / (N \eta_m))^{1/m}`
-:class:`AltEpsilonWeight`   :math:`d \cdot \tilde{f}((\epsilon/d)^m)`        ``2019v2`` (ε-graph)
+:class:`AltKNNWeight`       :math:`d \cdot g(c / d^m)`,                    ``2019v2`` (kNN)
+                            :math:`c = (k / (N V_m))^{1/m}`
+:class:`AltEpsilonWeight`   :math:`d \cdot g((\epsilon/d)^m)`              ``2019v2`` (ε-graph)
 
-:class:`KNNWeight`          :math:`\tilde{f}(r / d) \cdot d`,                ``2020v1`` (kNN)
-                            :math:`r = k / (N \eta_m)`
-:class:`EpsilonWeight`      :math:`\tilde{f}(\epsilon^m / d) \cdot d`        ``2020v1`` (ε-graph)
+:class:`KNNWeight`          :math:`g(r / d) \cdot d`,                      ``2020v1`` (kNN)
+                            :math:`r = k / (N V_m)`
+:class:`EpsilonWeight`      :math:`g(\epsilon^m / d) \cdot d`              ``2020v1`` (ε-graph)
 
-:class:`PlainWeight`        :math:`\tilde{f}(d)`                             ``2021v1`` (kNN/ε)
+:class:`PlainWeight`        :math:`g(d)`                                   ``2021v1`` (kNN/ε)
 
-:class:`DensityWeight`      :math:`\tilde{f}(\hat{p}((x_i+x_j)/2)) \cdot d`  KDE graph
-==========================  ===============================================  =====================
+:class:`DensityWeight`      :math:`g(\hat{p}((x_i+x_j)/2)) \cdot d`        KDE graph
+==========================  =============================================  =====================
 
-Here :math:`m` is the dimension used for the volume of the unit ball
-:math:`\eta_m`;
-it defaults to the number of features.
-In high dimensions :math:`\eta_m` may underflow, producing negative weights;
+The symbols are:
+:math:`d` -- the edge length;
+:math:`g` -- the weight transform;
+:math:`N` -- the number of data points;
+:math:`k` -- the number of neighbours of the kNN graph;
+:math:`\epsilon` -- the distance threshold of the graph;
+:math:`\hat{p}` -- the density estimate at the midpoint of the edge
+:math:`(x_i, x_j)`;
+:math:`m` -- the dimension of the unit ball, which defaults to the number of
+features; and
+:math:`V_m` -- the volume of the :math:`m`-dimensional unit ball.
+In high dimensions :math:`V_m` may underflow, producing negative weights;
 :class:`KNNWeight` and :class:`EpsilonWeight` accept a ``volume_dimension``
 override.
 All computations are done in log space to avoid overflow.
@@ -71,10 +80,10 @@ __all__ = [
 
 
 # --------------------------------------------------------------------------- #
-# Weight transforms (f-tilde)
+# Weight transforms
 # --------------------------------------------------------------------------- #
 class WeightTransform(ABC):
-    """A monotone map from a (proxy) density to a cost, :math:`\\tilde{f}`.
+    """A monotone map :math:`g` from a (proxy) density to a cost.
 
     Subclasses implement :meth:`__call__`.
     :meth:`from_log` evaluates the transform on ``exp(log_value)`` and can be
@@ -92,7 +101,7 @@ class WeightTransform(ABC):
 
 
 class NegLog(WeightTransform):
-    """:math:`\\tilde{f}(z) = -\\log z` transform."""
+    """:math:`g(z) = -\\log z` transform."""
 
     def __call__(self, value: np.ndarray) -> np.ndarray:
         with np.errstate(divide="ignore"):
@@ -130,7 +139,7 @@ def as_transform(function: WeightTransform | Callable | None) -> WeightTransform
 
 
 def log_unit_ball_volume(dimension: int) -> float:
-    """Return :math:`\\log \\eta_d`, the log-volume of the unit ball in R^d."""
+    """Return :math:`\\log V_d`, the log-volume of the unit ball in R^d."""
     if dimension < 1:
         raise ValueError("The dimension must be a positive integer.")
     return (dimension / 2) * math.log(math.pi) - math.lgamma(dimension / 2 + 1)
@@ -148,7 +157,7 @@ class WeightContext:
     n_samples, n_features
         Shape of the data the graph is built on.
     transform
-        The weight transform :math:`\\tilde{f}`.
+        The weight transform :math:`g`.
     n_neighbours
         ``k`` of a kNN graph (``None`` for other graphs).
     epsilon
@@ -193,7 +202,7 @@ class EdgeWeight(ABC):
 
 
 class DensityWeight(EdgeWeight):
-    """:math:`\\tilde{f}(\\hat{p}(\\text{midpoint})) \\cdot d` KDE-style weight."""
+    """:math:`g(\\hat{p}(\\text{midpoint})) \\cdot d` KDE-style weight."""
 
     requires_density = True
 
@@ -213,12 +222,12 @@ class _VolumeMixin:
 
 
 class KNNWeight(_VolumeMixin, EdgeWeight):
-    """:math:`\\tilde{f}(r/d) \\cdot d`, :math:`r = k/(N\\eta_m)` kNN weight.
+    """:math:`g(r/d) \\cdot d`, :math:`r = k/(N V_m)` kNN weight.
 
     Parameters
     ----------
     volume_dimension
-        Dimension ``m`` of the unit ball used in :math:`\\eta_m`;
+        Dimension ``m`` of the unit ball volume :math:`V_m`;
         defaults to the number of features.
     n_neighbours
         Overrides the ``k`` used in ``r`` (by default the graph's ``k``).
@@ -240,7 +249,7 @@ class KNNWeight(_VolumeMixin, EdgeWeight):
 
 
 class EpsilonWeight(_VolumeMixin, EdgeWeight):
-    """:math:`\\tilde{f}(\\epsilon^m/d) \\cdot d` ε-graph weight."""
+    """:math:`g(\\epsilon^m/d) \\cdot d` ε-graph weight."""
 
     def __init__(self, volume_dimension: int | None = None):
         self.volume_dimension = volume_dimension
@@ -257,7 +266,7 @@ class EpsilonWeight(_VolumeMixin, EdgeWeight):
 class AltKNNWeight(_VolumeMixin, EdgeWeight):
     """Alternative kNN weight.
 
-    Defined as :math:`d \\cdot \\tilde{f}(c/d^m)`, :math:`c=(k/(N\\eta_m))^{1/m}`.
+    Defined as :math:`d \\cdot g(c/d^m)`, :math:`c=(k/(N V_m))^{1/m}`.
     """
 
     def __init__(self, volume_dimension: int | None = None):
@@ -277,12 +286,12 @@ class AltKNNWeight(_VolumeMixin, EdgeWeight):
 class AltEpsilonWeight(EdgeWeight):
     """Alternative ε-graph weight.
 
-    Defined as :math:`d \\cdot \\tilde{f}((\\epsilon/d)^m)`.
+    Defined as :math:`d \\cdot g((\\epsilon/d)^m)`.
     """
 
-    #: The weight is zero for edges of length ``epsilon``, so fixing every edge
-    #: length to ``epsilon`` (``FaceConf.compute_egraph_distance`` disabled)
-    #: produces an empty graph.
+    #: With :class:`NegLog` the weight is zero for edges of length ``epsilon``,
+    #: so fixing every edge length to ``epsilon``
+    #: (``FaceConf.compute_egraph_distance`` disabled) produces an empty graph.
     zero_at_epsilon = True
 
     def compute(self, distances, source, target, context):
@@ -294,7 +303,7 @@ class AltEpsilonWeight(EdgeWeight):
 
 
 class PlainWeight(EdgeWeight):
-    """Weight computed by the transform applied to the edge length, :math:`\\tilde{f}(d)`.
+    """Weight computed by the transform applied to the edge length, :math:`g(d)`.
 
     Note that with the default :class:`NegLog` transform short edges cost
     *more* than long ones and edges longer than 1 get negative weights;

@@ -80,10 +80,10 @@ def test_presets_construct_and_run(preset, method, toy_data, sk_model):
     face.explain(len(X) - 1, 0)
 
 
-def test_gs_method(toy_data, sk_model):
+def test_knn_radius_method(toy_data, sk_model):
     X, y = toy_data
     face = FACE.from_preset(
-        "2019v2", sk_model, "gs", n_neighbours=5, epsilon=0.5, density_threshold=-0.5
+        "2019v2", sk_model, "knn_radius", n_neighbours=5, epsilon=0.5, density_threshold=-0.5
     ).fit(X, y)
     assert face.explain(len(X) - 1, 0)
 
@@ -98,15 +98,6 @@ def test_kde_preset_is_deterministic(toy_data, sk_model):
     )
     assert [c.index for c in a][:5] == [c.index for c in b][:5]
     assert np.allclose([c.distance for c in a], [c.distance for c in b])
-
-
-def test_legacy_tuple(line_data, step_model):
-    X, y = line_data
-    face = FACE(
-        step_model, "egraph", epsilon=1.0, edge_weight=PlainWeight(), weight_transform=lambda d: d
-    ).fit(X, y)
-    index, x, distance, value, path = face.explain(0, 1)[0].as_legacy_tuple()
-    assert index == 3 and path[-1] == 3 and value == 1.0
 
 
 def test_clip_negative_weights(line_data, step_model):

@@ -59,7 +59,7 @@ print(best.x, best.distance, best.path)
 | `reface.models`    | Example neural network implemented in PyTorch |
 | `reface.baselines` | Baseline counterfactual generator |
 | `reface.face`      | `FACE` and its building blocks: graph builders (`KNNGraph`, `RadiusGraph`), edge weights, weight transforms, density estimators (`KDEDensity`, `KNNDensity`), path solvers (`ScipyDijkstra`, `Dijkstra`), feasibility conditions (`Immutable`, `NonDecreasing`, ...); presets; `FaceConf` |
-| `reface.gradient`  | Gradient-based counterfactual search prototype |
+| `reface.gradient`  | Experimental gradient-based counterfactual search |
 | `reface.plots`     | Plotting functions |
 
 ## Data, baselines and FACE configurations
@@ -151,7 +151,7 @@ The plots they produce are placed in `figures/`.
 | `04_extending_reface`                | Custom density estimators, transforms and conditions |
 | `05_visualisations`                  | FACE visualisations |
 | `06_data_exploration`                | Exploration on Adult, German Credit, HELOC, MNIST, two moon and toy data sets |
-| `07_gradient_explainer`              | Gradient-based counterfactual search prototype |
+| `07_gradient_explainer`              | Experimental gradient-based counterfactual search |
 
 To run the notebooks install the `notebook` extra and launch Jupyter Lab:
 

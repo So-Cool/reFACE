@@ -34,25 +34,25 @@ def test_unit_ball_volume():
     assert np.isfinite(log_unit_ball_volume(784))
 
 
-def test_paper_knn_matches_formula():
+def test_knn_weight_formula():
     r = 10 / (100 * math.pi)
     expected = -np.log(r / D) * D
     assert np.allclose(KNNWeight().compute(D, P, P, ctx()), expected)
 
 
-def test_paper_knn_volume_dimension_one_is_mnist_weight():
-    r = 10 / (100 * 2.0)  # eta_1 = 2
+def test_knn_weight_unit_volume_dimension():
+    r = 10 / (100 * 2.0)  # V_1 = 2
     expected = -D * np.log(r / D)
     got = KNNWeight(volume_dimension=1).compute(D, P, P, ctx())
     assert np.allclose(got, expected)
 
 
-def test_paper_epsilon_matches_formula():
+def test_epsilon_weight_formula():
     expected = -np.log(0.5**2 / D) * D
     assert np.allclose(EpsilonWeight().compute(D, P, P, ctx()), expected)
 
 
-def test_sajama_formulas():
+def test_alt_weight_formulas():
     c = (10 / (100 * math.pi)) ** 0.5
     assert np.allclose(AltKNNWeight().compute(D, P, P, ctx()), D * -np.log(c / D**2))
     assert np.allclose(AltEpsilonWeight().compute(D, P, P, ctx()), D * -np.log((0.5 / D) ** 2))

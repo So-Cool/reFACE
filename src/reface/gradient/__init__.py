@@ -1,4 +1,4 @@
-"""Gradient-based counterfactual search prototype."""
+"""Experimental gradient-based counterfactual search."""
 
 from .explainer import (
     DensityWeightedAscent,

@@ -140,7 +140,10 @@ def load_adult(path=None, scale: bool = True) -> Adult:
     means, scales = {}, {}
     if scale:
         for name in _NUMERICAL:
-            means[name], scales[name] = float(features[name].mean()), float(features[name].std())
+            means[name], scales[name] = (
+                float(features[name].mean()),
+                float(features[name].std()) or 1.0,
+            )
             features[name] = (features[name] - means[name]) / scales[name]
     y = np.array([{"<=50K": 0, ">50K": 1}[v] for v in raw["salary"]])
 

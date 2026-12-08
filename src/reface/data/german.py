@@ -158,7 +158,7 @@ def load_german_credit(path=None, scale: bool = True) -> GermanCredit:
             values = raw.astype(float)
             frame_values.append(raw)
             if scale:
-                means[name], scales[name] = float(values.mean()), float(values.std())
+                means[name], scales[name] = float(values.mean()), float(values.std()) or 1.0
                 values = (values - means[name]) / scales[name]
             columns.append(name)
             features.append(values)

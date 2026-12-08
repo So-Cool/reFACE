@@ -16,13 +16,13 @@ features whose MAD is 0 (e.g., binary features dominated by one value) are
 weighted by 1 instead.
 The explainer starts from the explained point and then takes normalised
 gradient steps of size ``step_size`` on a perturbation :math:`\\delta` until
-the model's probability of the target class reaches ``threshold``
-(or ``max_iter`` steps were taken).
+the model's probability of the target class reaches ``stop_probability``
+(or ``n_steps`` steps were taken).
 Where the model is confident, the gradient of the probability is tiny, so a
 fixed penalty :math:`\\lambda` may keep the point from moving;
 as suggested by Wachter et al., the penalty is therefore relaxed
 (multiplied by ``penalty_decay``) after every ``steps_per_penalty`` steps
-that did not reach the threshold.
+that did not reach ``stop_probability``.
 """
 
 from __future__ import annotations
@@ -120,7 +120,7 @@ class VanillaResult:
     x: np.ndarray
     counterfactual: np.ndarray
     prediction: float
-    n_iter: int
+    n_steps: int
     converged: bool
     penalty: float  # the penalty of the last step
     trajectory: list[np.ndarray] = field(default_factory=list)
@@ -141,10 +141,10 @@ class VanillaCounterfactual:
         Initial weight :math:`\\lambda` of the distance term.
     penalty_decay
         Factor applied to the penalty after every ``steps_per_penalty`` steps
-        without reaching the threshold (``1`` keeps the penalty fixed).
+        without reaching ``stop_probability`` (``1`` keeps the penalty fixed).
     steps_per_penalty
         Number of steps taken with every penalty value.
-    threshold
+    stop_probability
         Stop once the target-class probability reaches this value.
     mad
         Per-feature MAD;
@@ -152,7 +152,7 @@ class VanillaCounterfactual:
         Zeros are replaced by 1.
     step_size
         Length of every (normalised) gradient step.
-    max_iter
+    n_steps
         Maximum number of steps.
     record_every
         Store every ``record_every``-th iterate in ``trajectory`` (0 = never).
@@ -166,10 +166,10 @@ class VanillaCounterfactual:
         penalty: float = 1.0,
         penalty_decay: float = 0.5,
         steps_per_penalty: int = 1000,
-        threshold: float = 0.5,
+        stop_probability: float = 0.5,
         mad: np.ndarray | None = None,
         step_size: float = 1e-3,
-        max_iter: int = 100_000,
+        n_steps: int = 100_000,
         record_every: int = 0,
         finite_difference_step: float = 1e-4,
     ):
@@ -177,10 +177,10 @@ class VanillaCounterfactual:
         self.penalty = penalty
         self.penalty_decay = penalty_decay
         self.steps_per_penalty = steps_per_penalty
-        self.threshold = threshold
+        self.stop_probability = stop_probability
         self.mad = mad
         self.step_size = step_size
-        self.max_iter = max_iter
+        self.n_steps = n_steps
         self.record_every = record_every
         self.finite_difference_step = finite_difference_step
 
@@ -203,11 +203,11 @@ class VanillaCounterfactual:
         delta = np.zeros_like(x)
         probability = float(probabilities[0, column])
         trajectory = [x[0].copy()] if self.record_every else []
-        n_iter = 0
+        n_step = 0
         penalty = self.penalty
-        while probability < self.threshold:
-            n_iter += 1
-            penalty = self.penalty * self.penalty_decay ** ((n_iter - 1) // self.steps_per_penalty)
+        while probability < self.stop_probability:
+            n_step += 1
+            penalty = self.penalty * self.penalty_decay ** ((n_step - 1) // self.steps_per_penalty)
             p, grad_p = probability_gradient(
                 self.model, (x + delta)[0], column, self.finite_difference_step
             )
@@ -219,16 +219,16 @@ class VanillaCounterfactual:
                 break
             delta = delta + self.step_size * ascent / norm
             probability = float(self.model.predict_proba(x + delta)[0, column])
-            if self.record_every and n_iter % self.record_every == 0:
+            if self.record_every and n_step % self.record_every == 0:
                 trajectory.append((x + delta)[0].copy())
-            if n_iter >= self.max_iter:
+            if n_step >= self.n_steps:
                 break
         return VanillaResult(
             x=x[0],
             counterfactual=(x + delta)[0],
             prediction=probability,
-            n_iter=n_iter,
-            converged=probability >= self.threshold,
+            n_steps=n_step,
+            converged=probability >= self.stop_probability,
             penalty=penalty,
             trajectory=trajectory,
         )

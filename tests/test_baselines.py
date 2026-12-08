@@ -14,17 +14,17 @@ class StuckModel:
         return np.c_[1 - p, p]
 
 
-def test_vanilla_takes_at_most_max_iter_steps():
-    search = VanillaCounterfactual(StuckModel(), penalty=0.0, mad=np.ones(2), max_iter=7)
+def test_vanilla_takes_at_most_n_steps():
+    search = VanillaCounterfactual(StuckModel(), penalty=0.0, mad=np.ones(2), n_steps=7)
     result = search.explain(np.zeros(2), target_class=1)
-    assert result.n_iter == 7 and not result.converged
+    assert result.n_steps == 7 and not result.converged
 
 
 def test_zero_mad_is_replaced():
     X = np.array([[0.0, 1.0], [0.0, 2.0], [0.0, 4.0], [1.0, 3.0]])  # MAD of feature 0 is 0
-    search = VanillaCounterfactual(StuckModel(), penalty=0.5, max_iter=3).fit(X)
+    search = VanillaCounterfactual(StuckModel(), penalty=0.5, n_steps=3).fit(X)
     assert np.allclose(search.mad_, [1.0, 1.0])
-    assert search.explain(np.zeros(2), target_class=1).n_iter == 3  # the search runs
+    assert search.explain(np.zeros(2), target_class=1).n_steps == 3  # the search runs
 
 
 class LabelledModel(StuckModel):
@@ -32,7 +32,7 @@ class LabelledModel(StuckModel):
 
 
 def test_vanilla_uses_class_labels():
-    search = VanillaCounterfactual(LabelledModel(), penalty=0.0, mad=np.ones(2), max_iter=2)
+    search = VanillaCounterfactual(LabelledModel(), penalty=0.0, mad=np.ones(2), n_steps=2)
     assert np.isclose(search.explain(np.zeros(2), target_class="yes").prediction, 0.1, atol=1e-4)
     with pytest.raises(ValueError, match="Unknown class labels"):
         search.explain(np.zeros(2), target_class=1)
@@ -45,7 +45,7 @@ def test_penalty_decays_while_the_threshold_is_not_reached():
         penalty_decay=0.5,
         steps_per_penalty=2,
         mad=np.ones(2),
-        max_iter=6,
+        n_steps=6,
     )
     assert search.explain(np.zeros(2), target_class=1).penalty == 0.5 * 0.5**2
 
@@ -79,7 +79,7 @@ def test_other_models_use_finite_differences():
 def test_vanilla_moves_towards_target(toy_data, sk_model):
     X, _ = toy_data
     start = np.array([0.2, 7.25])
-    search = VanillaCounterfactual(sk_model, threshold=0.6).fit(X)
+    search = VanillaCounterfactual(sk_model, stop_probability=0.6).fit(X)
     result = search.explain(start, 0)
     assert result.converged and result.prediction >= 0.6
     assert np.allclose(search.mad_, median_absolute_deviation(X))

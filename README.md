@@ -11,9 +11,11 @@
 > From version 0.2 onwards reFACE diverges from *vanilla FACE*:
 >
 > * the kNN and $\epsilon$-graph edge weights are derived from the same density
->   estimate -- the ball whose radius is the edge length holds $k$ data points
->   in the kNN graph and one in the $\epsilon$-graph -- so $\epsilon$-graph
->   weights do not depend on $\epsilon$;
+>   estimate, $n / (N V_m d^m)$, where $d$ is the edge length:
+>   the kNN graph uses $n = k$ for every edge (an approximation, as the ball
+>   reaching the $j$-th neighbour holds $j$ data points) and the
+>   $\epsilon$-graph uses $n = 1$, so $\epsilon$-graph weights do not depend
+>   on $\epsilon$;
 > * graphs can be made symmetric (union or mutual edges), with feasibility
 >   conditions applied afterwards; and
 > * the density threshold can be set relative to the data
@@ -113,9 +115,13 @@ The following data sets are used by this repo:
 | `heloc_dictionary`   | `heloc_data_dictionary-2.xlsx` | GitHub, optional (group `heloc`)                   | -- |
 
 They are downloaded into `data/` or `$REFACE_DATA/` if the variable is set.
-The loaders standardise numerical attributes,
+The Adult and German Credit loaders standardise numerical attributes,
 code ordinal attributes as integers and
-one-hot encode the other categorical attributes.
+one-hot encode the other categorical attributes;
+the HELOC loader adds an indicator column for every special value
+(e.g., "no record") and standardises the features
+(`scale=False` keeps the original values).
+The MNIST loader scales pixels to $[0, 1]$.
 
 ### Baselines
 

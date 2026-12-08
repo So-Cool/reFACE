@@ -263,6 +263,10 @@ class BallDensityWeight(EdgeWeight):
 class KNNWeight(BallDensityWeight):
     r""":math:`d \cdot g(k / (N V_m d^m))` weight of kNN graphs.
 
+    The ball whose radius is the length of an edge to the :math:`j`-th
+    nearest neighbour holds :math:`j` data points;
+    using :math:`k` for every edge approximates this.
+
     Parameters
     ----------
     volume_dimension
@@ -285,6 +289,9 @@ class KNNWeight(BallDensityWeight):
 
 class EpsilonWeight(BallDensityWeight):
     r""":math:`d \cdot g(1 / (N V_m d^m))` weight of ε-graphs.
+
+    The ball whose radius is the edge length is taken to hold one data point,
+    so the weight does not depend on ε.
 
     Parameters
     ----------

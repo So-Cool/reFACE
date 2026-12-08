@@ -297,3 +297,25 @@ def test_error_suggests_relative_neglog(toy_data, sk_model):
     X, y = toy_data
     with pytest.raises(ValueError, match="relative=True"):
         FACE(sk_model, n_neighbours=10, epsilon=0.8).fit(X, y)
+
+
+def test_density_threshold_requires_a_density_estimator(step_model):
+    with pytest.raises(ValueError, match="density estimator"):
+        FACE(step_model, "knn", density_quantile=0.1)
+    with pytest.raises(ValueError, match="density estimator"):
+        FACE(step_model, "egraph", epsilon=1.0, density_threshold=0.1)
+    FACE(step_model, "knn", density=KNNDensity(), density_quantile=0.1)
+
+
+def test_preset_arguments_are_checked(step_model):
+    with pytest.raises(ValueError, match="does not use n_neighbours"):
+        preset_kwargs("2020v1", "egraph", n_neighbours=5, epsilon=1.0)
+    with pytest.raises(ValueError, match="requires epsilon"):
+        preset_kwargs("2020v1", "kde")
+    with pytest.raises(ValueError, match="graph builder"):
+        preset_kwargs("2020v1", "knn", n_neighbours=5, graph_builder=KNNGraph(3))
+    # A graph builder replaces epsilon.
+    kwargs = preset_kwargs("2020v1", "kde", graph_builder=RadiusGraph(2.0))
+    assert kwargs["graph_builder"].epsilon == 2.0
+    face = FACE.from_preset("2020v1", step_model, "egraph", graph_builder=RadiusGraph(1.0))
+    assert face.epsilon == 1.0

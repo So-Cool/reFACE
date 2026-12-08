@@ -197,6 +197,10 @@ class FACE:
         self.edge_weight = edge_weight or self._default_weight(method)
         if density is None and (method == "kde" or self.edge_weight.requires_density):
             density = KDEDensity()
+        if density is None and (density_threshold is not None or density_quantile is not None):
+            raise ValueError(
+                "density_threshold and density_quantile require a density estimator (density=...)."
+            )
         self.density = density
         self.symmetrise = symmetrise
         self.edge_conditions = edge_conditions

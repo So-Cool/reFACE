@@ -9,7 +9,6 @@ from sklearn.preprocessing import StandardScaler
 __all__ = [
     "TOY_SUBJECT",
     "TOY_TARGETS",
-    "make_toy1_data",
     "make_toy2_data",
     "make_two_moons_data",
     "make_gradient_data",
@@ -37,15 +36,10 @@ def _three_groups(t: int, rng: np.random.Generator) -> tuple[np.ndarray, np.ndar
     return X, y.astype(int)
 
 
-def make_toy1_data(seed: int = 123) -> tuple[np.ndarray, np.ndarray]:
-    """First toy data set: the bands and blob of :func:`make_toy2_data` with 250 points."""
-    return _three_groups(1, np.random.default_rng(seed))
-
-
 def make_toy2_data(
     scale: int = 2, seed: int | None = 123, add_subject: bool = True
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Second toy data set.
+    """Toy data set.
 
     A vertical band of class 1 (``100 * scale`` points), a horizontal band of
     class 0 (``100 * scale``) and a Gaussian blob of class 0 (``50 * scale``),

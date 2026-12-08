@@ -115,40 +115,40 @@ class KDEDensity(DensityEstimator):
 class KNNDensity(DensityEstimator):
     r"""k-nearest-neighbour density estimate.
 
-    The density at a point is :math:`k / (N V_m r_k^m)`,
+    The density at a point is :math:`k / (N V_m r_k^m)` (:math:`k` = ``n_neighbours``),
     where :math:`r_k` is the radius of the smallest ball around the point that
-    contains ``k`` of the :math:`N` training points
+    contains ``n_neighbours`` of the :math:`N` training points
     (a training point counts itself, as it does in a kernel density estimate,
-    so ``k`` must be at least 2),
+    so ``n_neighbours`` must be at least 2),
     :math:`V_m` is the volume of the :math:`m`-dimensional unit ball and
     :math:`m` is the number of features (or ``volume_dimension``).
 
     Parameters
     ----------
-    k
+    n_neighbours
         Number of training points in the ball.
     volume_dimension
         Dimension ``m`` of the ball;
         defaults to the number of features.
     """
 
-    def __init__(self, k: int = 10, volume_dimension: int | None = None):
-        self.k = k
+    def __init__(self, n_neighbours: int = 10, volume_dimension: int | None = None):
+        self.n_neighbours = n_neighbours
         self.volume_dimension = volume_dimension
 
     def fit(self, X):
         self.X_ = np.asarray(X, dtype=float)
-        if not 2 <= self.k <= len(self.X_):
-            raise ValueError("k must be between 2 and the number of training points.")
+        if not 2 <= self.n_neighbours <= len(self.X_):
+            raise ValueError("n_neighbours must be between 2 and the number of training points.")
         return self
 
     def log_density(self, X):
         distances = cdist(np.atleast_2d(np.asarray(X, dtype=float)), self.X_)
-        radii = np.partition(distances, self.k - 1, axis=1)[:, self.k - 1]
+        radii = np.partition(distances, self.n_neighbours - 1, axis=1)[:, self.n_neighbours - 1]
         m = self.volume_dimension or self.X_.shape[1]
-        log_scale = math.log(self.k) - math.log(len(self.X_)) - log_unit_ball_volume(m)
+        log_scale = math.log(self.n_neighbours) - math.log(len(self.X_)) - log_unit_ball_volume(m)
         with np.errstate(divide="ignore"):
             return log_scale - m * np.log(radii)
 
     def __repr__(self) -> str:
-        return f"KNNDensity(k={self.k}, volume_dimension={self.volume_dimension})"
+        return f"KNNDensity(n_neighbours={self.n_neighbours}, volume_dimension={self.volume_dimension})"

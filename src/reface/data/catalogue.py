@@ -242,12 +242,6 @@ def _normalise_newlines(payload: bytes) -> bytes:
     return payload.replace(b"\r\n", b"\n")
 
 
-def _payload_digest(spec: DataFile, payload: bytes) -> str:
-    if spec.text:
-        payload = _normalise_newlines(payload)
-    return hashlib.sha256(payload).hexdigest()
-
-
 def digest(key: str) -> str:
     """SHA-256 of a local file as compared with the catalogue.
 
@@ -255,7 +249,7 @@ def digest(key: str) -> str:
     """
     spec = _get(key)
     if spec.text:
-        return _payload_digest(spec, spec.path.read_bytes())
+        return hashlib.sha256(_normalise_newlines(spec.path.read_bytes())).hexdigest()
     return sha256(spec.path)
 
 

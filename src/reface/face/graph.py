@@ -99,16 +99,23 @@ class KNNGraph(GraphBuilder):
         np.fill_diagonal(distances, np.inf)
         if self.epsilon is not None:
             distances[distances > self.epsilon] = np.inf
-        if self.conditions_before_selection and condition is not None:
-            sources, targets = np.nonzero(np.isfinite(distances))
-            infeasible = ~evaluate_condition(condition, X, sources, targets)
-            distances[sources[infeasible], targets[infeasible]] = np.inf
-        order = np.argsort(distances, axis=1, kind="stable")[:, : self.n_neighbours]
-        sources = np.repeat(np.arange(n), order.shape[1])
-        targets = order.ravel()
-        lengths = distances[sources, targets]
-        reachable = np.isfinite(lengths)
-        return sources[reachable], targets[reachable], lengths[reachable]
+        check = self.conditions_before_selection and condition is not None
+        sources, targets = [], []
+        for i in range(n):  # row by row, so conditions are evaluated on O(N) edges at a time
+            row = distances[i]
+            if check:
+                candidates = np.flatnonzero(np.isfinite(row))
+                infeasible = ~evaluate_condition(
+                    condition, X, np.full(len(candidates), i), candidates
+                )
+                row[candidates[infeasible]] = np.inf
+            nearest = np.argsort(row, kind="stable")[: self.n_neighbours]
+            nearest = nearest[np.isfinite(row[nearest])]
+            sources.append(np.full(len(nearest), i))
+            targets.append(nearest)
+        sources = np.concatenate(sources) if n else np.zeros(0, dtype=int)
+        targets = np.concatenate(targets) if n else np.zeros(0, dtype=int)
+        return sources, targets, distances[sources, targets]
 
     def __repr__(self) -> str:
         return (

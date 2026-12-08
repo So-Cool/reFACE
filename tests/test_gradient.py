@@ -80,7 +80,7 @@ def test_nan_probability_raises():
     ]:
         with pytest.raises(ValueError, match="probability nan"):
             explainer.explain(start, 1, optimiser)
-    # Without the check the lasso path would run max_iter steps per value.
+    # Without the check the lasso path would run max_passes passes per value.
     with pytest.raises(ValueError, match="probability nan"):
         LassoPath(np.linspace(0.001, 0.5, 3)).path(explainer, start, 1)
 
@@ -157,3 +157,16 @@ def test_lasso_path_without_target_points():
     explainer = GradientExplainer(FlatModel(), X)
     x, restarts = LassoPath()._single(explainer, X[0], 1, 10.0)  # FlatModel predicts class 0
     assert restarts == 0 and np.array_equal(x, X[0])
+
+
+def test_similarity_projection_steps():
+    X, y = make_gradient_data()
+    model = MLPClassifier(max_iter=2000, random_state=0).fit(X, y)
+    explainer = GradientExplainer(model, X)
+    start = np.array([0.0, 8.0])
+    plain = explainer.explain(start, 0, SimilarityProjectedAscent(n_steps=3, projection_steps=0))
+    projected = explainer.explain(start, 0, SimilarityProjectedAscent(n_steps=3))
+    assert len(plain.trajectory) == len(projected.trajectory) == 4
+    # Every step moves by step_size along the probability gradient without projection.
+    assert np.allclose(np.linalg.norm(np.diff(plain.trajectory, axis=0), axis=1), 0.1)
+    assert not np.allclose(plain.counterfactual, projected.counterfactual)

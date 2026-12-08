@@ -15,7 +15,6 @@ from reface.data import (
     load_heloc,
     load_mnist_subset,
     make_gradient_data,
-    make_toy1_data,
     make_toy2_data,
     make_two_moons_data,
     read_idx,
@@ -43,7 +42,7 @@ def test_synthetic_shapes():
     X, y = make_toy2_data()
     assert X.shape == (501, 2) and np.array_equal(X[-1], TOY_SUBJECT) and y[-1] == 1
     assert make_toy2_data(scale=1)[0].shape == (251, 2)
-    assert make_toy1_data()[0].shape == (250, 2)
+    assert make_toy2_data(scale=1, add_subject=False)[0].shape == (250, 2)
     assert make_two_moons_data()[0].shape == (203, 2)
     assert make_gradient_data()[0].shape == (750, 2)
 
@@ -53,7 +52,7 @@ def test_toy_data_is_reproducible():
     X, _ = make_toy2_data()
     assert np.allclose(X[0], [-0.3956485401, 2.5968599214], atol=1e-9)
     state = np.random.get_state()[1].copy()  # noqa: NPY002
-    make_toy1_data(), make_two_moons_data(), make_gradient_data()
+    make_two_moons_data(), make_gradient_data()
     assert np.array_equal(np.random.get_state()[1], state)  # noqa: NPY002 (untouched)
     assert not np.array_equal(make_toy2_data(seed=None)[0], make_toy2_data(seed=None)[0])
 
@@ -336,3 +335,22 @@ def test_fetch_falls_back_to_the_next_mirror(monkeypatch, tmp_path):
     monkeypatch.setattr(catalogue, "_download", lambda url: b"<html>")
     with pytest.raises(MissingDataError, match="expected"):
         fetch("fake", force=True)
+
+
+@pytest.mark.data
+def test_heloc_means_and_scales_undo_the_standardisation():
+    require_data("heloc_data")
+    heloc, raw = load_heloc(), load_heloc(scale=False)
+    assert raw.means == {} and raw.scales == {}
+    name = "ExternalRiskEstimate"
+    column = heloc.columns.index(name)
+    restored = heloc.X[:, column] * heloc.scales[name] + heloc.means[name]
+    assert np.allclose(restored, raw.X[:, column])
+    valid = heloc.frame[name] >= 0
+    assert np.array_equal(raw.X[valid, column], heloc.frame[name][valid].astype(float))
+
+
+def test_table_unknown_column():
+    table = Table(np.zeros((2, 1)), ["a"], np.arange(2))
+    with pytest.raises(KeyError, match="Unknown column"):
+        table["b"]

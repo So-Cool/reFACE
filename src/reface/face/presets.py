@@ -124,20 +124,30 @@ def preset_kwargs(preset: str, method: str, **overrides: Any) -> dict[str, Any]:
     """Keyword arguments for :class:`~reface.face.FACE` to select a ``preset``.
 
     ``method`` may be ``"knn"``, ``"egraph"`` or ``"kde"``.
-    ``n_neighbours`` (default 10) and ``epsilon`` configure the preset's graph
-    builder;
+    ``n_neighbours`` (kNN only, default 10) and ``epsilon`` (required by the
+    ε-graph and KDE methods) configure the preset's graph builder,
+    unless a ``graph_builder`` is given;
     other overrides replace the preset's values.
     """
     settings = PRESETS[_resolve(preset)]
-    k = overrides.pop("n_neighbours", 10)
+    if method not in ("knn", "egraph", "kde"):
+        raise ValueError(f"Unknown method {method!r}.")
+    k = overrides.pop("n_neighbours", None)
     epsilon = overrides.pop("epsilon", None)
+    if method != "knn" and k is not None:
+        raise ValueError(f"method={method!r} does not use n_neighbours.")
+    if "graph_builder" in overrides:
+        if k is not None or epsilon is not None:
+            raise ValueError("Pass n_neighbours and epsilon to the graph builder instead.")
+    elif method != "knn" and epsilon is None:
+        raise ValueError(f"method={method!r} requires epsilon (the distance threshold).")
     kwargs: dict[str, Any] = {
         "symmetrise": settings.symmetrise,
         "target_rule": settings.target_rule,
     }
     if method == "knn":
         kwargs["graph_builder"] = KNNGraph(
-            k,
+            10 if k is None else k,
             epsilon if settings.knn_uses_epsilon else None,
             conditions_before_selection=settings.conditions_before_selection,
         )
@@ -145,15 +155,11 @@ def preset_kwargs(preset: str, method: str, **overrides: Any) -> dict[str, Any]:
     elif method == "egraph":
         kwargs["graph_builder"] = RadiusGraph(epsilon)
         kwargs["edge_weight"] = settings.egraph_weight()
-    elif method == "kde":
+    else:
         kwargs["graph_builder"] = RadiusGraph(epsilon)
         kwargs["edge_weight"] = DensityWeight()
         kwargs["density"] = KDEDensity(**settings.kde)
         if "density_threshold" not in overrides:
             kwargs["density_quantile"] = settings.kde_density_quantile
-    else:
-        raise ValueError(f"Unknown method {method!r}.")
-    if method != "knn" and epsilon is None:
-        raise ValueError(f"method={method!r} requires epsilon (the distance threshold).")
     kwargs.update(overrides)
     return kwargs

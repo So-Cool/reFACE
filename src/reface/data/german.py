@@ -5,108 +5,11 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 import numpy as np
-from sklearn.preprocessing import LabelEncoder, StandardScaler
 
 from .catalogue import verify
 from .table import Table, read_csv, to_int
 
 __all__ = ["GermanCredit", "load_german_credit", "load_german_uci", "GERMAN_UCI_COLUMNS"]
-
-#: Strings read as missing values.
-_MISSING = {
-    "",
-    "#N/A",
-    "#N/A N/A",
-    "#NA",
-    "-1.#IND",
-    "-1.#QNAN",
-    "-NaN",
-    "-nan",
-    "1.#IND",
-    "1.#QNAN",
-    "<NA>",
-    "N/A",
-    "NA",
-    "NULL",
-    "NaN",
-    "None",
-    "n/a",
-    "nan",
-    "null",
-}
-
-
-@dataclass
-class GermanCredit:
-    """Encoded German credit data.
-
-    Attributes
-    ----------
-    X
-        Feature matrix (``Age, Sex, Job, Housing, Saving accounts, Checking
-        account, Credit amount, Duration, Purpose``).
-    y
-        Labels (``Risk``).
-    columns
-        Column names of the encoded table (features and ``Risk``).
-    frame
-        The encoded table including ``Risk``.
-    encoders, scalers
-        Fitted ``LabelEncoder``/``StandardScaler`` per column, for decoding.
-    """
-
-    X: np.ndarray
-    y: np.ndarray
-    columns: list[str]
-    frame: Table
-    encoders: dict
-    scalers: dict
-
-
-def load_german_credit(path=None, scale: bool = True, scale_labels: bool = False) -> GermanCredit:
-    """Load the German credit data.
-
-    ``german_credit_data.csv`` is built from UCI's ``german.data``
-    (see :func:`reface.data.catalogue.german_from_uci`).
-
-    Missing values become the category ``'na'``;
-    text columns are label encoded.
-    With ``scale=True`` every integer column except ``Job`` is standardised.
-    (Because the label encoding happens first,
-    this *also* standardises the encoded categorical columns.)
-
-    Parameters
-    ----------
-    scale
-        ``False`` returns the label-encoded data without standardisation.
-    scale_labels
-        When ``True``, also standardise the encoded target ``Risk`` and then
-        cast it to ``int``, turning the labels into ``{-1, 0}`` (bad, good);
-        when ``False``, ``Risk`` is never scaled (bad = 0, good = 1).
-    """
-    path = verify("german_credit") if path is None else path
-    header, records = read_csv(path)
-    columns = header[1:]  # the first column is the row index
-    encoded: dict[str, np.ndarray] = {}
-    encoders, scalers = {}, {}
-    for i, column in enumerate(columns, start=1):
-        raw = [record[i] for record in records]
-        values = None if any(value in _MISSING for value in raw) else to_int(raw)
-        if values is None:  # a text column
-            encoder = LabelEncoder()
-            labels = np.array(["na" if value in _MISSING else value for value in raw])
-            values = encoder.fit_transform(labels).astype(np.int64)
-            encoders[column] = encoder
-        if scale and column != "Job" and (column != "Risk" or scale_labels):
-            scaler = StandardScaler()
-            values = scaler.fit_transform(values.reshape(-1, 1)).ravel()
-            scalers[column] = scaler
-        encoded[column] = values
-    y = encoded["Risk"].astype(int)
-    X = np.column_stack([encoded[c] for c in columns if c != "Risk"]).astype(float)
-    frame = Table(np.column_stack(list(encoded.values())), columns, np.arange(len(records)))
-    return GermanCredit(X, y, columns, frame, encoders, scalers)
-
 
 #: Attribute names of ``german.data`` (UCI documentation).
 GERMAN_UCI_COLUMNS = [
@@ -133,6 +36,153 @@ GERMAN_UCI_COLUMNS = [
     "class",
 ]
 
+#: Attributes of the German credit data set:
+#: name, ``german.data`` column and the meaning of its codes
+#: (``None`` for numerical attributes).
+_ATTRIBUTES: list[tuple[str, str, dict[str, str] | None]] = [
+    ("Age", "age", None),
+    (
+        "Sex",
+        "personal_status",
+        {"A91": "male", "A92": "female", "A93": "male", "A94": "male", "A95": "female"},
+    ),
+    (
+        "Job",
+        "job",
+        {
+            "A171": "unskilled non-resident",
+            "A172": "unskilled resident",
+            "A173": "skilled",
+            "A174": "highly skilled",
+        },
+    ),
+    ("Housing", "housing", {"A151": "rent", "A152": "own", "A153": "free"}),
+    (
+        "Saving accounts",
+        "savings_status",
+        {
+            "A61": "< 100 DM",
+            "A62": "100-500 DM",
+            "A63": "500-1000 DM",
+            "A64": ">= 1000 DM",
+            "A65": "unknown or none",
+        },
+    ),
+    (
+        "Checking account",
+        "checking_status",
+        {"A11": "< 0 DM", "A12": "0-200 DM", "A13": ">= 200 DM", "A14": "none"},
+    ),
+    ("Credit amount", "credit_amount", None),
+    ("Duration", "duration", None),
+    (
+        "Purpose",
+        "purpose",
+        {
+            "A40": "car (new)",
+            "A41": "car (used)",
+            "A42": "furniture/equipment",
+            "A43": "radio/television",
+            "A44": "domestic appliances",
+            "A45": "repairs",
+            "A46": "education",
+            "A47": "vacation",
+            "A48": "retraining",
+            "A49": "business",
+            "A410": "others",
+        },
+    ),
+]
+
+#: Ordinal attributes and the order of their categories.
+_ORDINAL = {
+    "Job": ["unskilled non-resident", "unskilled resident", "skilled", "highly skilled"],
+}
+
+
+@dataclass
+class GermanCredit:
+    """Encoded German credit data.
+
+    Attributes
+    ----------
+    X
+        Encoded features (see :func:`load_german_credit`).
+    y
+        Labels (``Risk``: bad = 0, good = 1).
+    columns
+        Names of the encoded features (columns of ``X``).
+    frame
+        The decoded attributes and ``Risk`` (``object`` dtype),
+        one row per row of ``X``.
+    means, scales
+        Mean and standard deviation of every standardised feature;
+        ``X[:, columns.index(name)] * scales[name] + means[name]`` undoes the
+        standardisation.
+    """
+
+    X: np.ndarray
+    y: np.ndarray
+    columns: list[str]
+    frame: Table
+    means: dict[str, float]
+    scales: dict[str, float]
+
+
+def load_german_credit(path=None, scale: bool = True) -> GermanCredit:
+    """Load the German credit data from UCI's ``german.data``.
+
+    Nine attributes are used:
+    ``Age, Sex, Job, Housing, Saving accounts, Checking account,
+    Credit amount, Duration, Purpose``;
+    ``Sex`` is derived from the personal status.
+    The features are encoded as follows:
+
+    * numerical attributes (``Age``, ``Credit amount``, ``Duration``) are
+      standardised (unless ``scale=False``);
+    * ``Job`` -- an ordinal attribute -- is coded 0 (unskilled non-resident)
+      to 3 (highly skilled); and
+    * the other categorical attributes are one-hot encoded, with one column
+      ``"<attribute>=<category>"`` per category present in the data
+      (``Saving accounts`` and ``Checking account`` have an *unknown or none*
+      category, which does not fit their order).
+
+    The target ``Risk`` is 1 for good and 0 for bad credit risk.
+    """
+    table = load_german_uci(path)
+    frame_values, columns, features = [], [], []
+    means, scales = {}, {}
+    for name, source, codes in _ATTRIBUTES:
+        raw = table[source]
+        if codes is None:
+            values = raw.astype(float)
+            frame_values.append(raw)
+            if scale:
+                means[name], scales[name] = float(values.mean()), float(values.std()) or 1.0
+                values = (values - means[name]) / scales[name]
+            columns.append(name)
+            features.append(values)
+            continue
+        decoded = np.array([codes[code] for code in raw], dtype=object)
+        frame_values.append(decoded)
+        if name in _ORDINAL:
+            order = _ORDINAL[name]
+            columns.append(name)
+            features.append(np.array([order.index(value) for value in decoded], dtype=float))
+        else:
+            categories = [c for c in dict.fromkeys(codes.values()) if c in set(decoded)]
+            for category in categories:
+                columns.append(f"{name}={category}")
+                features.append((decoded == category).astype(float))
+    frame_columns = [name for name, _, _ in _ATTRIBUTES]
+    y = (table["class"] == 1).astype(int)  # 1 = good, 2 = bad
+    frame = Table(
+        np.column_stack([*frame_values, np.where(y == 1, "good", "bad")]).astype(object),
+        [*frame_columns, "Risk"],
+        table.rows.copy(),
+    )
+    return GermanCredit(np.column_stack(features), y, columns, frame, means, scales)
+
 
 def load_german_uci(path=None) -> Table:
     """Load the raw UCI ``german.data`` (space separated, symbolic codes).
@@ -141,7 +191,7 @@ def load_german_uci(path=None) -> Table:
     the table has ``object`` dtype.
     ``class`` is 1 (good) or 2 (bad).
     """
-    path = verify("german_uci") if path is None else path
+    path = verify("german") if path is None else path
     _, records = read_csv(path, delimiter=" ", header=False)
     values = np.empty((len(records), len(GERMAN_UCI_COLUMNS)), dtype=object)
     for i in range(len(GERMAN_UCI_COLUMNS)):

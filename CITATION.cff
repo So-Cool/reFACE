@@ -2,7 +2,7 @@ cff-version: 1.2.0
 message: "If you use this software, please cite the paper below."
 type: software
 title: "reFACE: Reimplementation of FACE (Feasible and Actionable Counterfactual Explanations)"
-version: "0.1"
+version: "0.2"
 license: BSD-3-Clause
 repository-code: "https://github.com/So-Cool/reFACE"
 authors:

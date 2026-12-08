@@ -20,7 +20,8 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 
 import numpy as np
-from sklearn.neighbors import KernelDensity
+
+from ..labels import label_columns, model_classes
 
 __all__ = [
     "GradientExplainer",
@@ -67,10 +68,16 @@ class GradientExplainer:
         self.X = np.asarray(X, dtype=float)
         self.n_samples, self.n_features = self.X.shape
         self.finite_difference_step = finite_difference_step
+        n_columns = np.asarray(model.predict_proba(self.X[:1])).shape[1]
+        self.classes = model_classes(model, n_columns)
+
+    def column(self, target_class) -> int:
+        """The ``predict_proba`` column of a class label."""
+        return int(label_columns(self.classes, target_class)[0])
 
     # ------------------------------------------------------------------ #
-    def probability(self, x: np.ndarray, class_index: int) -> float:
-        """Model probability of ``class_index`` at ``x``.
+    def probability(self, x: np.ndarray, column: int) -> float:
+        """Model probability of the class in ``predict_proba``'s ``column`` at ``x``.
 
         Raises
         ------
@@ -80,46 +87,48 @@ class GradientExplainer:
             trajectory or keep a search from ever meeting its stopping
             criterion.
         """
-        probability = float(self.model.predict_proba(np.reshape(x, (1, -1)))[0, class_index])
+        probability = float(self.model.predict_proba(np.reshape(x, (1, -1)))[0, column])
         if not np.isfinite(probability):
             raise ValueError(
-                f"The model returned the probability {probability} for class {class_index} "
+                f"The model returned the probability {probability} for column {column} "
                 f"at {np.ravel(x)}. Check the model; for example, scikit-learn's "
                 "GaussianProcessClassifier returns NaN on MacOS with SciPy 1.18.0--1.18.1 "
                 "(https://github.com/scipy/scipy/issues/26388)."
             )
         return probability
 
-    def probability_gradient(self, x: np.ndarray, class_index: int) -> np.ndarray:
+    def probability_gradient(self, x: np.ndarray, column: int) -> np.ndarray:
         """Central-difference gradient of the class probability at ``x``."""
-        return self.function_gradient(lambda z: self.probability(z, class_index), x)
+        return self.function_gradient(lambda z: self.probability(z, column), x)
 
     def function_gradient(self, function, x: np.ndarray) -> np.ndarray:
         """Central-difference gradient of a scalar ``function`` at ``x``."""
         x = np.asarray(x, dtype=float).ravel()
+        return np.array([self.partial_derivative(function, x, i) for i in range(self.n_features)])
+
+    def partial_derivative(self, function, x: np.ndarray, i: int) -> float:
+        """Central-difference derivative of a scalar ``function`` along feature ``i``."""
         h = self.finite_difference_step
-        gradient = np.zeros(self.n_features)
-        for i in range(self.n_features):
-            up, down = x.copy(), x.copy()
-            up[i] += h
-            down[i] -= h
-            gradient[i] = (function(up) - function(down)) / (2 * h)
-        return gradient
+        up, down = np.array(x, dtype=float), np.array(x, dtype=float)
+        up[i] += h
+        down[i] -= h
+        return (function(up) - function(down)) / (2 * h)
 
     def kernel(self, x: np.ndarray, gamma: float) -> np.ndarray:
         """RBF similarities ``exp(-gamma ||X_i - x||^2)`` to all training points."""
         return np.exp(-gamma * np.sum((self.X - np.ravel(x)) ** 2, axis=1))
 
     # ------------------------------------------------------------------ #
-    def explain(self, x: np.ndarray, target_class: int, optimiser: Optimiser) -> GradientResult:
-        """Run ``optimiser`` from ``x`` towards ``target_class``."""
+    def explain(self, x: np.ndarray, target_class, optimiser: Optimiser) -> GradientResult:
+        """Run ``optimiser`` from ``x`` towards ``target_class`` (a class label)."""
         x = np.asarray(x, dtype=float).ravel()
-        trajectory = optimiser.run(self, x.copy(), target_class)
+        column = self.column(target_class)
+        trajectory = optimiser.run(self, x.copy(), column)
         counterfactual = trajectory[-1]
         return GradientResult(
             x=x,
             counterfactual=counterfactual,
-            prediction=self.probability(counterfactual, target_class),
+            prediction=self.probability(counterfactual, column),
             trajectory=trajectory,
         )
 
@@ -128,8 +137,11 @@ class Optimiser(ABC):
     """A gradient-based search strategy."""
 
     @abstractmethod
-    def run(self, explainer: GradientExplainer, x: np.ndarray, target_class: int) -> list:
-        """Return the list of iterates, starting with ``x``."""
+    def run(self, explainer: GradientExplainer, x: np.ndarray, column: int) -> list:
+        """Return the list of iterates, starting with ``x``.
+
+        ``column`` is the target class's column of ``predict_proba``.
+        """
 
 
 class DensityWeightedAscent(Optimiser):
@@ -166,7 +178,9 @@ class DensityWeightedAscent(Optimiser):
         self.bandwidth = bandwidth
         self.flat_threshold = flat_threshold
 
-    def run(self, explainer, x, target_class):
+    def run(self, explainer, x, column):
+        from sklearn.neighbors import KernelDensity
+
         kde = KernelDensity(bandwidth=self.bandwidth).fit(explainer.X)
 
         def density(z):
@@ -175,11 +189,11 @@ class DensityWeightedAscent(Optimiser):
         previous = np.zeros(explainer.n_features)
         trajectory = [x.copy()]
         for _ in range(self.n_steps):
-            p = explainer.probability(x, target_class)
+            p = explainer.probability(x, column)
             q = density(x)
             if p >= self.stop_probability:
                 break
-            grad_p = explainer.probability_gradient(x, target_class)
+            grad_p = explainer.probability_gradient(x, column)
             grad_q = explainer.function_gradient(density, x)
             if np.linalg.norm(grad_q) <= self.flat_threshold:
                 direction = grad_p + previous
@@ -201,18 +215,10 @@ class DensityWeightedAscent(Optimiser):
 class SimilarityProjectedAscent(Optimiser):
     """Gradient ascent with a projection back towards the data.
 
-    After every normalised step along ``∇p`` the point is moved along
-    the gradient of its mean RBF similarity to the data while its similarity
-    to the *starting point*, ``k(x_0, x) / sqrt(s(x))``, is below
-    ``epsilon * N * sqrt(s(x_0))`` (at most ``max_projection_steps`` times).
-
-    Parameters
-    ----------
-    freeze_similarity_update
-        If ``True``, compute the similarity once per outer step and do not
-        update it inside the projection loop.
-        (The loop always runs ``max_projection_steps`` times once triggered;
-        it is triggered by the similarity *before* the gradient step.)
+    After every step along ``∇p`` (normalised by default) the point takes
+    ``projection_steps`` normalised steps along the gradient of its mean RBF
+    similarity to the data, :math:`s(x) = \\frac{1}{N} \\sum_n k(X_n, x)`.
+    The search stops when ``p >= stop_probability`` or after ``n_steps`` steps.
     """
 
     def __init__(
@@ -220,67 +226,42 @@ class SimilarityProjectedAscent(Optimiser):
         n_steps: int = 500,
         step_size: float = 0.1,
         gamma: float = 0.01,
-        epsilon: float = 0.01,
         similarity_step_size: float = 0.1,
         normalise: bool = True,
         stop_probability: float = 0.7,
-        max_projection_steps: int = 10,
-        freeze_similarity_update: bool = False,
+        projection_steps: int = 10,
     ):
         self.n_steps = n_steps
         self.step_size = step_size
         self.gamma = gamma
-        self.epsilon = epsilon
         self.similarity_step_size = similarity_step_size
         self.normalise = normalise
         self.stop_probability = stop_probability
-        self.max_projection_steps = max_projection_steps
-        self.freeze_similarity_update = freeze_similarity_update
+        self.projection_steps = projection_steps
 
-    def _mean_similarity(self, explainer, x):
-        return float(np.mean(explainer.kernel(x, self.gamma)))
-
-    def _similarity_gradient(self, explainer, x, s):
+    def _similarity_gradient(self, explainer, x):
+        """Gradient of the mean similarity, ``2 gamma / N sum_n (X_n - x) k(X_n, x)``."""
         k = explainer.kernel(x, self.gamma)
-        G = (explainer.X - x).T @ k
-        return self.gamma * G / (2 * explainer.n_samples * s**2)
+        return 2 * self.gamma * (explainer.X - x).T @ k / explainer.n_samples
 
-    def _start_similarity(self, explainer, x0, x, s):
-        k = float(np.exp(-self.gamma * np.sum((x0 - x) ** 2)))
-        return k / np.sqrt(s)
-
-    def run(self, explainer, x, target_class):
-        x0 = x.copy()
-        bound = self.epsilon * np.sqrt(self._mean_similarity(explainer, x0)) * explainer.n_samples
+    def run(self, explainer, x, column):
         trajectory = [x.copy()]
         for _ in range(self.n_steps):
-            if explainer.probability(x, target_class) > self.stop_probability:
+            if explainer.probability(x, column) >= self.stop_probability:
                 break
-            grad_p = explainer.probability_gradient(x, target_class)
-            s = self._mean_similarity(explainer, x)
-            similarity = self._start_similarity(explainer, x0, x, s)
+            grad_p = explainer.probability_gradient(x, column)
             if self.normalise:
                 norm = np.linalg.norm(grad_p)
                 if norm == 0 or not np.isfinite(norm):
                     break  # no direction to follow
                 grad_p = grad_p / norm
             x = x + self.step_size * grad_p
-            if not self.freeze_similarity_update:
-                s = self._mean_similarity(explainer, x)
-                similarity = self._start_similarity(explainer, x0, x, s)
-            counter = 0
-            while similarity < bound:
-                counter += 1
-                if counter > self.max_projection_steps:
-                    break
-                grad_s = self._similarity_gradient(explainer, x, s)
+            for _ in range(self.projection_steps):
+                grad_s = self._similarity_gradient(explainer, x)
                 norm = np.linalg.norm(grad_s)
                 if norm == 0 or not np.isfinite(norm):
                     break  # no direction to follow
                 x = x + self.similarity_step_size * grad_s / norm
-                if not self.freeze_similarity_update:
-                    s = self._mean_similarity(explainer, x)
-                    similarity = self._start_similarity(explainer, x0, x, s)
             trajectory.append(x.copy())
         return trajectory
 
@@ -295,8 +276,9 @@ class LaplacianPreconditionedField(Optimiser):
     is formed and the direction
     :math:`M = (D + \\sigma I)^{-1} \\nabla p`
     is used;
-    the point moves by ``-step_size * M / ||M||`` for ``n_steps`` steps
-    (there is no stopping criterion).
+    the point moves by ``-step_size * M / ||M||``
+    (:math:`D` is negative, so this increases :math:`p`)
+    until ``p >= stop_probability`` or for ``n_steps`` steps.
     """
 
     def __init__(
@@ -306,38 +288,38 @@ class LaplacianPreconditionedField(Optimiser):
         gamma: float = 0.1,
         delta: float = 1.0,
         sigma: float = 1e-6,
+        stop_probability: float = 0.7,
     ):
         self.n_steps = n_steps
         self.step_size = step_size
         self.gamma = gamma
         self.delta = delta
         self.sigma = sigma
+        self.stop_probability = stop_probability
 
     def _score_component(self, explainer, x, i):
         k = explainer.kernel(x, self.gamma)
         return float(self.gamma * np.sum((explainer.X[:, i] - x[i]) * k))
 
-    def direction(self, explainer, x, target_class) -> np.ndarray:
+    def direction(self, explainer, x, column) -> np.ndarray:
         """The (unnormalised) direction ``M`` at ``x``."""
         x = np.asarray(x, dtype=float).ravel()
-        grad_p = explainer.probability_gradient(x, target_class)
-        h = explainer.finite_difference_step
+        grad_p = explainer.probability_gradient(x, column)
         diagonal = np.zeros(explainer.n_features)
         for i in range(explainer.n_features):
-            up, down = x.copy(), x.copy()
-            up[i] += h
-            down[i] -= h
-            derivative = (
-                self._score_component(explainer, up, i) - self._score_component(explainer, down, i)
-            ) / (2 * h)
+            derivative = explainer.partial_derivative(
+                lambda z, i=i: self._score_component(explainer, z, i), x, i
+            )
             diagonal[i] = -np.log1p(np.exp(self.delta * derivative))
         matrix = np.diag(diagonal) + self.sigma * np.identity(explainer.n_features)
         return np.linalg.solve(matrix, grad_p)
 
-    def run(self, explainer, x, target_class):
+    def run(self, explainer, x, column):
         trajectory = [x.copy()]
         for _ in range(self.n_steps):
-            M = self.direction(explainer, x, target_class)
+            if explainer.probability(x, column) >= self.stop_probability:
+                break
+            M = self.direction(explainer, x, column)
             norm = np.linalg.norm(M)
             if norm == 0 or not np.isfinite(norm):
                 break  # no direction to follow
@@ -353,7 +335,8 @@ class LassoPathResult:
     ``changes[k]`` is the counterfactual minus the explained point for
     ``regularisations[k]``;
     ``classes[k]`` the predicted class there; and
-    ``breakpoint`` the first regularisation that needed a restart.
+    ``breakpoint`` the first regularisation value for which the search had to
+    restart (0 if it never did).
     """
 
     regularisations: np.ndarray
@@ -365,105 +348,98 @@ class LassoPathResult:
 class LassoPath(Optimiser):
     """Coordinate-wise search over a regularisation path with a soft threshold.
 
-    Features are visited cyclically;
+    Features are visited cyclically, starting with the first one;
     a Newton-like step ``(1 - p) / (∂p/∂x_i)`` is taken only if
     ``|∂p/∂x_i (1 - p)| > reg`` so larger ``reg`` values change fewer
     features (as a lasso would).
-    If the target probability stops improving the search restarts from
-    the explained point moved ``1% * restarts`` of the way towards the nearest
-    training point predicted as the target class.
-    A run stops when ``1 - p < threshold``.
+    If a whole pass over the features does not increase the target
+    probability, the search restarts from the explained point moved
+    ``1% * restarts`` of the way towards the nearest training point predicted
+    as the target class (it stops if there is no such point).
+    A run stops when ``p >= stop_probability``.
 
     Parameters
     ----------
     regularisations
         The path (default ``linspace(0.001, 0.5, 50)``).
-    threshold
-        Stopping threshold on ``1 - p`` (default 0.49).
+    stop_probability
+        A run stops once the target probability reaches this value.
     immutable
         Indices of features that must not change.
-    max_iter
-        Safety limit on coordinate steps per regularisation value.
+    max_passes
+        Safety limit on the passes over the features per regularisation value.
     """
 
     def __init__(
         self,
         regularisations: Sequence[float] | None = None,
-        threshold: float = 0.49,
+        stop_probability: float = 0.51,
         immutable: Sequence[int] = (),
-        max_iter: int = 100_000,
+        max_passes: int = 10_000,
     ):
         self.regularisations = (
             np.linspace(0.001, 0.50, 50) if regularisations is None else np.asarray(regularisations)
         )
-        self.threshold = threshold
+        self.stop_probability = stop_probability
         self.immutable = list(immutable)
-        self.max_iter = max_iter
+        self.max_passes = max_passes
 
-    def _single(self, explainer, x0, target_class, reg, state):
-        def satisfied(z):
-            return 1 - explainer.probability(z, target_class) < self.threshold
+    def _single(self, explainer, x0, column, reg):
+        def difference(z):
+            return 1 - explainer.probability(z, column)
 
+        def probability(z):
+            return explainer.probability(z, column)
+
+        mutable = [i for i in range(explainer.n_features) if i not in self.immutable]
         x = x0.copy()
         restart = 0
-        previous_difference = 1.0
         nearest = None
-        done = satisfied(x)
-        iterations = 0
-        h = explainer.finite_difference_step
-        while not done and iterations < self.max_iter:
-            iterations += 1
-            state["counter"] = (state["counter"] + 1) % explainer.n_features
-            i = state["counter"]
-            if i in self.immutable:
+        current = difference(x)
+        threshold = 1 - self.stop_probability  # on 1 - p
+        for _ in range(self.max_passes):
+            if current <= threshold:
+                break
+            before = current
+            for i in mutable:
+                grad = explainer.partial_derivative(probability, x, i)
+                numerator = grad * current
+                if abs(numerator) > reg:
+                    x[i] += numerator / grad**2
+                    current = difference(x)
+                    if current <= threshold:
+                        break
+            if current <= threshold or current < before - 1e-6:
                 continue
-            up, down = x.copy(), x.copy()
-            up[i] += h
-            down[i] -= h
-            grad = (
-                explainer.probability(up, target_class) - explainer.probability(down, target_class)
-            ) / (2 * h)
-            p = explainer.probability(x, target_class)
-            numerator = grad * (1 - p)
-            if abs(numerator) > reg:
-                x[i] += numerator / grad**2
-            difference = 1 - explainer.probability(x, target_class)
-            done = difference < self.threshold
-            if difference > previous_difference - 1e-6:
-                restart += 1
-                if nearest is None:
-                    predicted = explainer.model.predict(explainer.X)
-                    candidates = explainer.X[predicted == target_class]
-                    nearest = candidates[np.argmin(np.linalg.norm(candidates - x0, axis=1))]
-                x = x0 + restart * 0.01 * (nearest - x0)
-                previous_difference = 1.0
-                done = satisfied(x)
-            else:
-                previous_difference = difference
+            if nearest is None:
+                predicted = explainer.model.predict(explainer.X)
+                candidates = explainer.X[predicted == explainer.classes[column]]
+                if len(candidates) == 0:
+                    break  # no training point of the target class to move towards
+                nearest = candidates[np.argmin(np.linalg.norm(candidates - x0, axis=1))]
+            restart += 1  # a whole pass without improvement
+            x = x0 + restart * 0.01 * (nearest - x0)
+            current = difference(x)
         return x, restart
 
-    def path(
-        self, explainer: GradientExplainer, x: np.ndarray, target_class: int
-    ) -> LassoPathResult:
+    def path(self, explainer: GradientExplainer, x: np.ndarray, target_class) -> LassoPathResult:
         """Run the search for every regularisation value."""
         x0 = np.asarray(x, dtype=float).ravel()
-        state = {"counter": 0}
+        column = explainer.column(target_class)
         changes, classes = [], []
         breakpoint = 0.0
         found = False
         for reg in self.regularisations:
-            z, restart = self._single(explainer, x0, target_class, reg, state)
+            z, restart = self._single(explainer, x0, column, reg)
             changes.append(z - x0)
-            classes.append(int(explainer.model.predict(z.reshape(1, -1))[0]))
+            classes.append(explainer.model.predict(z.reshape(1, -1))[0])
             if restart > 0 and not found:
                 breakpoint, found = float(reg), True
         return LassoPathResult(
             self.regularisations, np.array(changes), np.array(classes), breakpoint
         )
 
-    def run(self, explainer, x, target_class):
+    def run(self, explainer, x, column):
         """Single run with the smallest regularisation value."""
-        z, _ = self._single(
-            explainer, x, target_class, float(self.regularisations[0]), {"counter": 0}
-        )
+        z, _ = self._single(explainer, x, column, float(self.regularisations[0]))
         return [x.copy(), z]

@@ -1,15 +1,18 @@
 """The FACE counterfactual explainer.
 
-:class:`FACE` proceeds in four steps:
+:class:`FACE` proceeds in three steps:
 
-1. build a graph over the data with density-aware edge weights
-   (k-NN graph, ε-graph or KDE-weighted graph);
-2. optionally remove infeasible edges (feasibility *conditions*);
-3. select candidate counterfactuals, i.e., points of the target class that the
+1. build a graph over the data
+   (k-NN graph, ε-graph or KDE-weighted graph),
+   optionally make it symmetric,
+   remove infeasible edges (feasibility *conditions*) and
+   compute density-aware edge weights;
+2. select candidate counterfactuals, i.e., points of the target class that the
    model predicts with confidence ``>= prediction_threshold`` and whose density
    is ``>= density_threshold``; and
-4. return the candidates reachable from the explained instance,
-   sorted by shortest-path distance, together with the paths themselves.
+3. find the shortest paths from the explained instance and return the
+   reachable candidates, sorted by shortest-path distance, together with the
+   paths themselves.
 
 Various :class:`FACE` presets are available through :mod:`reface.face.presets`::
 
@@ -19,7 +22,7 @@ Various :class:`FACE` presets are available through :mod:`reface.face.presets`::
     counterfactuals = face.explain(index, target_class=0)
 
 The class is built from replaceable components (graph builder, edge-weight formula,
-weight transform, density estimator, path solver and conditions)
+weight transform, density estimator and conditions)
 so new variants can be assembled without subclassing;
 see ``notebooks/04_extending_reface.ipynb`` for an example.
 """
@@ -31,12 +34,13 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 
 import numpy as np
+from scipy.sparse import csr_matrix
 
+from ..labels import label_columns, model_classes
 from .conditions import EdgeCondition, evaluate_condition
-from .config import FaceConf
 from .density import DensityEstimator, KDEDensity
-from .graph import Graph, GraphBuilder, KNNGraph, RadiusGraph, kernel_to_graph
-from .paths import PathSolver, ShortestPaths, get_solver
+from .graph import GraphBuilder, KNNGraph, RadiusGraph, symmetrise
+from .paths import ShortestPaths, shortest_paths
 from .weights import (
     DensityWeight,
     EdgeWeight,
@@ -68,8 +72,8 @@ class Counterfactual:
         Model confidence used for the prediction threshold (probability of the
         target class or of the true label under ``target_rule="label"``).
     density
-        Density statistic compared with the density threshold
-        (``None`` if no density threshold is used).
+        Density at the counterfactual
+        (``None`` without a density estimator).
     path
         Node indices from the explained instance to the counterfactual.
     """
@@ -93,11 +97,12 @@ class FACE:
         ``"knn"``, ``"egraph"`` or ``"kde"``;
         selects the default graph builder and edge weight.
     n_neighbours
-        ``k`` of the kNN graph.
+        ``k`` of the default kNN graph (10 if not given).
     epsilon
-        Maximum edge length (all methods; required for ``"egraph"`` and ``"kde"``).
+        Maximum edge length of the default graph builder
+        (required for ``"egraph"`` and ``"kde"``).
     weight_transform
-        Maps a (proxy) density to a cost;
+        Maps a density to a cost;
         default :class:`~reface.face.weights.NegLog`.
         Any callable is accepted.
     edge_weight
@@ -106,46 +111,46 @@ class FACE:
         :class:`~reface.face.weights.EpsilonWeight` for ``"egraph"`` and
         :class:`~reface.face.weights.DensityWeight` for ``"kde"``.
     graph_builder
-        A :class:`~reface.face.graph.GraphBuilder`;
-        overrides ``method``'s default (``KNNGraph`` / ``RadiusGraph``).
+        A :class:`~reface.face.graph.GraphBuilder`
+        replacing ``method``'s default
+        (:class:`~reface.face.graph.KNNGraph` or
+        :class:`~reface.face.graph.RadiusGraph` built from ``n_neighbours`` and
+        ``epsilon``, which must then be left out).
     density
         A :class:`~reface.face.density.DensityEstimator`
         (fitted on the data in :meth:`fit`).
         Defaults to :class:`~reface.face.density.KDEDensity`
         for ``"kde"`` and to none otherwise.
-    directed
-        Build a directed graph.
-        If ``False`` every edge is also added in the reverse direction
-        (later edges overwrite earlier ones).
-    lower_triangle_edges
-        Only use kernel entries ``i > j`` when building the graph
-        (implies ``directed=False`` semantics for those entries).
+    symmetrise
+        ``None`` keeps the edges chosen by the graph builder;
+        ``"union"`` adds the reverse of every edge; and
+        ``"mutual"`` keeps only the edges whose reverse exists as well
+        (see :func:`~reface.face.graph.symmetrise`).
     edge_conditions
-        Feasibility condition ``c(x_i, x_j)`` applied when building the graph.
+        Feasibility condition ``c(x_i, x_j)``;
+        infeasible edges are removed after symmetrising the graph.
     prediction_threshold
         Minimum model confidence of a counterfactual.
     density_threshold
-        Minimum density statistic of a counterfactual
+        Minimum density of a counterfactual
         (only used when a density estimator is available).
+    density_quantile
+        Alternative to ``density_threshold`` that does not depend on the
+        scale of the densities:
+        a counterfactual's density must be at least the ``density_quantile``
+        quantile of the densities of the data points (e.g., ``0.1``);
+        the resulting threshold is stored in ``density_threshold_``.
     target_rule
         With ``"prediction"`` candidates are points whose predicted
         probability of the target class is ``>= prediction_threshold``.
         With ``"label"`` candidates must have the target class as their
         *true label* and the model's probability of that label must be
         ``>= prediction_threshold``.
-    solver
-        ``"scipy"`` or ``"python"`` (pure-Python) implementation of
-        Dijkstra;
-        also accepts :class:`~reface.face.paths.PathSolver`.
-    config
-        :class:`~reface.face.config.FaceConf`;
-        defaults to all the configuration options set to ``True``.
     clip_negative_weights
-        When set, replace negative edge weights by this (small, positive) value
-        and warn;
-        with ``None`` (default) negative edge weights are left unchanged, so
-        they raise ``ValueError`` unless
-        ``FaceConf.reject_negative_weights`` is disabled.
+        Shortest paths require non-negative edge weights,
+        so negative weights raise ``ValueError`` by default (``None``).
+        When set, negative weights are replaced by this (small,
+        non-negative) value instead, with a warning.
     """
 
     def __init__(
@@ -153,20 +158,18 @@ class FACE:
         predictor,
         method: str = "knn",
         *,
-        n_neighbours: int = 10,
+        n_neighbours: int | None = None,
         epsilon: float | None = None,
         weight_transform: WeightTransform | Callable | None = None,
         edge_weight: EdgeWeight | None = None,
         graph_builder: GraphBuilder | None = None,
         density: DensityEstimator | None = None,
-        directed: bool = True,
-        lower_triangle_edges: bool = False,
+        symmetrise: str | None = None,
         edge_conditions: EdgeCondition | Callable | None = None,
         prediction_threshold: float = 0.6,
         density_threshold: float | None = None,
+        density_quantile: float | None = None,
         target_rule: str = "prediction",
-        solver: str | PathSolver = "scipy",
-        config: FaceConf | None = None,
         clip_negative_weights: float | None = None,
     ):
         if method not in _METHODS:
@@ -175,29 +178,37 @@ class FACE:
             raise ValueError("The predictor needs a 'predict_proba' method.")
         if target_rule not in ("prediction", "label"):
             raise ValueError("target_rule must be 'prediction' or 'label'.")
-        if method in ("egraph", "kde") and epsilon is None and graph_builder is None:
-            raise ValueError(f"method={method!r} requires epsilon (the distance threshold).")
+        if symmetrise not in (None, "union", "mutual"):
+            raise ValueError("symmetrise must be None, 'union' or 'mutual'.")
+        if density_threshold is not None and density_quantile is not None:
+            raise ValueError("Set density_threshold or density_quantile, not both.")
+        if density_quantile is not None and not 0 <= density_quantile <= 1:
+            raise ValueError("density_quantile must be between 0 and 1.")
+        if clip_negative_weights is not None and clip_negative_weights < 0:
+            raise ValueError("clip_negative_weights must not be negative.")
+        if graph_builder is None:
+            graph_builder = self._default_builder(method, n_neighbours, epsilon)
+        elif n_neighbours is not None or epsilon is not None:
+            raise ValueError("Pass n_neighbours and epsilon to the graph builder instead of FACE.")
         self.predictor = predictor
         self.method = method
-        self.n_neighbours = n_neighbours
-        self.epsilon = epsilon
+        self.graph_builder = graph_builder
         self.weight_transform = as_transform(weight_transform)
         self.edge_weight = edge_weight or self._default_weight(method)
-        self.graph_builder = graph_builder or self._default_builder(method)
         if density is None and (method == "kde" or self.edge_weight.requires_density):
             density = KDEDensity()
+        if density is None and (density_threshold is not None or density_quantile is not None):
+            raise ValueError(
+                "density_threshold and density_quantile require a density estimator (density=...)."
+            )
         self.density = density
-        self.directed = directed
-        self.lower_triangle_edges = lower_triangle_edges
+        self.symmetrise = symmetrise
         self.edge_conditions = edge_conditions
         self.prediction_threshold = prediction_threshold
         self.density_threshold = density_threshold
+        self.density_quantile = density_quantile
         self.target_rule = target_rule
-        self.config = config or FaceConf()
-        if clip_negative_weights is not None and clip_negative_weights <= 0:
-            raise ValueError("clip_negative_weights must be positive (0 would remove the edge).")
         self.clip_negative_weights = clip_negative_weights
-        self.solver = get_solver(solver, include_sink_nodes=self.config.include_sink_nodes)
 
     # ------------------------------------------------------------------ #
     # Construction helpers
@@ -213,18 +224,31 @@ class FACE:
         """
         from .presets import preset_kwargs
 
-        kwargs = preset_kwargs(preset, method, **overrides)
-        face_method = kwargs.pop("method")
-        return cls(predictor, face_method, **kwargs)
+        return cls(predictor, method, **preset_kwargs(preset, method, **overrides))
+
+    @property
+    def n_neighbours(self) -> int | None:
+        """``k`` of the graph builder (``None`` if it has none)."""
+        return self.graph_builder.n_neighbours
+
+    @property
+    def epsilon(self) -> float | None:
+        """Maximum edge length of the graph builder (``None`` if unbounded)."""
+        return self.graph_builder.epsilon
 
     @staticmethod
     def _default_weight(method: str) -> EdgeWeight:
         return {"knn": KNNWeight(), "egraph": EpsilonWeight(), "kde": DensityWeight()}[method]
 
-    def _default_builder(self, method: str) -> GraphBuilder:
+    @staticmethod
+    def _default_builder(method: str, n_neighbours: int | None, epsilon: float | None):
         if method == "knn":
-            return KNNGraph(self.n_neighbours, self.epsilon)
-        return RadiusGraph(self.epsilon)
+            return KNNGraph(10 if n_neighbours is None else n_neighbours, epsilon)
+        if n_neighbours is not None:
+            raise ValueError(f"method={method!r} does not use n_neighbours.")
+        if epsilon is None:
+            raise ValueError(f"method={method!r} requires epsilon (the distance threshold).")
+        return RadiusGraph(epsilon)
 
     # ------------------------------------------------------------------ #
     # Fitting
@@ -233,40 +257,40 @@ class FACE:
         """Build the graph over ``X``.
 
         ``y`` (true labels) is required for ``target_rule="label"``.
+        Labels are matched with the columns of ``predict_proba`` through the
+        predictor's ``classes_`` attribute;
+        without it, the labels must be ``0, 1, ..., n_classes - 1``.
         """
         self.X_ = np.asarray(X, dtype=float)
         self.n_samples_, self.n_features_ = self.X_.shape
+        self.probabilities_ = np.asarray(self.predictor.predict_proba(self.X_), dtype=float)
+        self.classes_ = model_classes(self.predictor, self.probabilities_.shape[1])
         if y is not None:
             y = np.asarray(y)
             if y.shape[0] != self.n_samples_:
                 raise ValueError("X and y have inconsistent numbers of samples.")
-            self.y_ = y.astype(int)
+            self.y_ = y
+            self.y_columns_ = self._columns(y)
         elif self.target_rule == "label":
             raise ValueError("target_rule='label' requires the labels y.")
         else:
-            self.y_ = None
-        self.probabilities_ = np.asarray(self.predictor.predict_proba(self.X_), dtype=float)
-        self.__dict__.pop("_density_statistic", None)  # computed for the previous data
+            self.y_ = self.y_columns_ = None
+        self.densities_ = self.density_threshold_ = None
         if self.density is not None:
             self.density.fit(self.X_)
-        self.kernel_ = self.graph_builder.build(
-            self.X_,
-            self.edge_weight,
-            self._context(),
-            condition=self.edge_conditions,
-            config=self.config,
+            self.densities_ = np.asarray(self.density.density(self.X_), dtype=float).ravel()
+            self.density_threshold_ = self.density_threshold
+            if self.density_quantile is not None:
+                self.density_threshold_ = float(np.quantile(self.densities_, self.density_quantile))
+        edges = self.graph_builder.edges(self.X_, self.edge_conditions)
+        sources, targets, lengths = symmetrise(_unique_edges(edges), self.symmetrise)
+        if self.edge_conditions is not None:
+            keep = evaluate_condition(self.edge_conditions, self.X_, sources, targets)
+            sources, targets, lengths = sources[keep], targets[keep], lengths[keep]
+        weights = self._weights(sources, targets, lengths)
+        self.graph_ = csr_matrix(
+            (weights, (sources, targets)), shape=(self.n_samples_, self.n_samples_)
         )
-        negative = self.kernel_ < 0
-        self.n_clipped_ = 0
-        if self.clip_negative_weights is not None and negative.any():
-            self.n_clipped_ = int(negative.sum())
-            self.kernel_[negative] = self.clip_negative_weights
-            warnings.warn(
-                f"{self.n_clipped_} of {np.count_nonzero(self.kernel_)} edge weights were negative "
-                f"and were clipped to {self.clip_negative_weights}.",
-                stacklevel=2,
-            )
-        self.graph_ = self._make_graph(self.kernel_, directed=self.directed)
         return self
 
     def _context(self) -> WeightContext:
@@ -274,57 +298,87 @@ class FACE:
             n_samples=self.n_samples_,
             n_features=self.n_features_,
             transform=self.weight_transform,
-            n_neighbours=getattr(self.graph_builder, "n_neighbours", None),
-            epsilon=getattr(self.graph_builder, "epsilon", None),
-            midpoint_density=self.density.density if self.density is not None else None,
+            n_neighbours=self.graph_builder.n_neighbours,
+            epsilon=self.graph_builder.epsilon,
+            midpoint_log_density=self.density.log_density if self.density is not None else None,
         )
 
-    def _make_graph(self, kernel: np.ndarray, directed: bool) -> Graph:
-        graph = kernel_to_graph(
-            kernel,
-            undirected=not directed or self.lower_triangle_edges,
-            lower_triangle_only=self.lower_triangle_edges,
-        )
-        if self.config.reject_negative_weights and graph.n_edges and graph.min_weight() < 0:
+    def _weights(self, sources, targets, lengths) -> np.ndarray:
+        """Edge weights; zero-length edges (duplicate points) cost 0."""
+        weights = np.zeros(len(lengths))
+        positive = lengths > 0
+        if positive.any():
+            with np.errstate(invalid="ignore", divide="ignore"):
+                weights[positive] = self.edge_weight.compute(
+                    lengths[positive],
+                    self.X_[sources[positive]],
+                    self.X_[targets[positive]],
+                    self._context(),
+                )
+        if np.isnan(weights).any():
+            raise ValueError("The edge-weight formula returned NaN.")
+        negative = weights < 0
+        self.n_clipped_ = int(negative.sum())
+        if self.n_clipped_ and self.clip_negative_weights is None:
             raise ValueError(
-                "The graph has negative edge weights, for which Dijkstra's algorithm is incorrect. "
-                "Use a different weight transform/formula, opt in to clip_negative_weights=1e-12 or "
-                "pass config=FaceConf().but(reject_negative_weights=False)."
+                f"{self.n_clipped_} of {len(weights)} edge weights are negative, "
+                "for which shortest paths are not defined. "
+                "Use weight_transform=NegLog(relative=True), which keeps the weights "
+                "non-negative, set clip_negative_weights (e.g., 0) or use a different "
+                "edge-weight formula."
             )
-        return graph
+        if self.n_clipped_:
+            weights[negative] = self.clip_negative_weights
+            warnings.warn(
+                f"{self.n_clipped_} of {len(weights)} edge weights were negative "
+                f"and were clipped to {self.clip_negative_weights}.",
+                stacklevel=3,
+            )
+        return weights
 
     # ------------------------------------------------------------------ #
     # Candidate targets
     # ------------------------------------------------------------------ #
-    def candidate_mask(self, target_class: int) -> np.ndarray:
+    def _columns(self, labels) -> np.ndarray:
+        """The ``predict_proba`` columns of class labels."""
+        return label_columns(self.classes_, labels)
+
+    def candidate_mask(self, target_class) -> np.ndarray:
         """Boolean mask of the data points that qualify as counterfactuals."""
         self._check_fitted()
+        column = int(self._columns([target_class])[0])
         if self.target_rule == "prediction":
-            confidence = self.probabilities_[:, target_class]
+            confidence = self.probabilities_[:, column]
             mask = confidence >= self.prediction_threshold
         else:
-            labels = self.y_
+            labels = self.y_columns_
             confidence = self.probabilities_[np.arange(self.n_samples_), labels]
-            mask = (labels == target_class) & (confidence >= self.prediction_threshold)
-        if self.density_threshold is not None and self.density is not None:
-            mask &= self.density_statistic() >= self.density_threshold
+            mask = (labels == column) & (confidence >= self.prediction_threshold)
+        if self.density_threshold_ is not None:
+            mask &= self.densities_ >= self.density_threshold_
         return mask
 
-    def density_statistic(self) -> np.ndarray:
-        """The density statistic of every data point (cached until the next :meth:`fit`)."""
-        if not hasattr(self, "_density_statistic"):
-            self._density_statistic = np.asarray(
-                self.density.threshold_statistic(self.X_), dtype=float
-            ).ravel()
-        return self._density_statistic
-
-    def _confidence(self, index: int, target_class: int) -> float:
-        label = target_class if self.target_rule == "prediction" else self.y_[index]
-        return float(self.probabilities_[index, label])
+    def _confidence(self, index: int, target_class) -> float:
+        if self.target_rule == "prediction":
+            column = int(self._columns([target_class])[0])
+        else:
+            column = self.y_columns_[index]
+        return float(self.probabilities_[index, column])
 
     # ------------------------------------------------------------------ #
     # Explaining
     # ------------------------------------------------------------------ #
+    def _index(self, start) -> int:
+        """Index of the explained instance given as an index or a data point."""
+        if isinstance(start, (int, np.integer)) and not isinstance(start, bool):
+            index = int(start)
+            if not -self.n_samples_ <= index < self.n_samples_:
+                raise IndexError(f"Index {index} is out of range for {self.n_samples_} points.")
+            return index % self.n_samples_
+        if np.ndim(start) == 1:
+            return self.index_of(start)
+        raise TypeError("start must be an integer index or a data point (1-D array).")
+
     def index_of(self, point: np.ndarray) -> int:
         """Row index of ``point`` in the fitted data (it must be a data point)."""
         self._check_fitted()
@@ -334,39 +388,29 @@ class FACE:
         return int(matches[0])
 
     def shortest_paths(
-        self, start: int | np.ndarray, individual_conditions: Callable | None = None
+        self,
+        start: int | np.ndarray,
+        individual_conditions: EdgeCondition | Callable | None = None,
     ) -> ShortestPaths:
         """Shortest paths from ``start`` (index or data point) to all nodes."""
         self._check_fitted()
-        index = start if np.isscalar(start) else self.index_of(start)
+        index = self._index(start)
         graph = self.graph_
         if individual_conditions is not None:
             graph = self.personalised_graph(individual_conditions)
-        return self.solver.solve(graph, int(index))
+        return shortest_paths(graph, index)
 
-    def personalised_graph(self, individual_conditions: Callable | EdgeCondition) -> Graph:
-        """Remove edges violating per-user conditions from the base graph."""
-        kernel = self.kernel_.copy()
-        sources, targets = np.nonzero(kernel)
-        if self.config.condition_is_directional:
-            keep = evaluate_condition(individual_conditions, self.X_, sources, targets)
-            kernel[sources[~keep], targets[~keep]] = 0
-        else:
-            n = self.n_samples_
-            hi, lo = np.tril_indices(n, k=-1)  # hi > lo
-            nonzero = (kernel[hi, lo] != 0) | (kernel[lo, hi] != 0)
-            hi, lo = hi[nonzero], lo[nonzero]
-            # c(x_i, x_j) with i > j, as when building the graph
-            keep = evaluate_condition(individual_conditions, self.X_, hi, lo)
-            kernel[hi[~keep], lo[~keep]] = 0
-            kernel[lo[~keep], hi[~keep]] = 0
-        directed = self.directed if self.config.personalised_graph_is_directed else False
-        return self._make_graph(kernel, directed=directed)
+    def personalised_graph(self, individual_conditions: EdgeCondition | Callable) -> csr_matrix:
+        """Copy of the graph without the edges violating per-user conditions."""
+        self._check_fitted()
+        graph = self.graph_.tocoo()
+        keep = evaluate_condition(individual_conditions, self.X_, graph.row, graph.col)
+        return csr_matrix((graph.data[keep], (graph.row[keep], graph.col[keep])), shape=graph.shape)
 
     def explain(
         self,
         start: int | np.ndarray,
-        target_class: int,
+        target_class,
         *,
         individual_conditions: Callable | EdgeCondition | None = None,
         n_counterfactuals: int | None = None,
@@ -376,10 +420,12 @@ class FACE:
         Parameters
         ----------
         start
-            Index of the explained instance in the fitted data or
+            Index of the explained instance in the fitted data
+            (negative indices count from the end) or
             the instance itself (which must be a row of the data).
         target_class
-            Desired class of the counterfactual.
+            Desired class of the counterfactual
+            (one of the predictor's ``classes_``).
         individual_conditions
             Extra per-user feasibility condition;
             infeasible edges are removed from a copy of the graph before searching.
@@ -390,45 +436,42 @@ class FACE:
         -------
         list of Counterfactual
             Reachable candidates sorted by path distance
-            (ties keep the order of :attr:`ShortestPaths.order`).
+            (ties are sorted by index).
         """
         paths = self.shortest_paths(start, individual_conditions)
         candidates = self.candidate_mask(target_class)
-        density = (
-            self.density_statistic()
-            if self.density_threshold is not None and self.density is not None
-            else None
-        )
-        results = []
-        for node in paths.order:
-            if not candidates[node]:
-                continue
-            results.append(
-                Counterfactual(
-                    index=int(node),
-                    x=self.X_[node],
-                    distance=float(paths.distances[node]),
-                    prediction=self._confidence(node, target_class),
-                    density=None if density is None else float(density[node]),
-                    path=paths.path(node),
-                )
+        nodes = paths.reachable()
+        nodes = nodes[candidates[nodes]]
+        nodes = nodes[np.argsort(paths.distances[nodes], kind="stable")]
+        if n_counterfactuals is not None:
+            nodes = nodes[:n_counterfactuals]
+        return [
+            Counterfactual(
+                index=int(node),
+                x=self.X_[node].copy(),
+                distance=float(paths.distances[node]),
+                prediction=self._confidence(node, target_class),
+                density=None if self.densities_ is None else float(self.densities_[node]),
+                path=paths.path(node),
             )
-        results.sort(key=lambda c: c.distance)
-        return results[:n_counterfactuals] if n_counterfactuals is not None else results
+            for node in nodes
+        ]
 
     def explain_many(self, starts, target_class, **kwargs) -> dict[int, list[Counterfactual]]:
         """Explain several instances; returns ``{index: counterfactuals}``."""
         out = {}
+        self._check_fitted()
         for start in starts:
-            index = start if np.isscalar(start) else self.index_of(start)
-            out[int(index)] = self.explain(index, target_class, **kwargs)
+            index = self._index(start)
+            out[index] = self.explain(index, target_class, **kwargs)
         return out
 
     # ------------------------------------------------------------------ #
     def edges(self) -> np.ndarray:
         """Edges of the fitted graph as an ``(E, 2)`` array of node indices."""
         self._check_fitted()
-        return np.array(list(self.graph_.weights.keys()), dtype=int).reshape(-1, 2)
+        graph = self.graph_.tocoo()
+        return np.stack([graph.row, graph.col], axis=1).astype(int)
 
     def _check_fitted(self) -> None:
         if not hasattr(self, "graph_"):
@@ -438,6 +481,20 @@ class FACE:
         return (
             f"FACE(method={self.method!r}, graph_builder={self.graph_builder!r}, "
             f"edge_weight={self.edge_weight!r}, transform={self.weight_transform!r}, "
-            f"density={self.density!r}, directed={self.directed}, "
-            f"target_rule={self.target_rule!r}, solver={self.solver!r})"
+            f"density={self.density!r}, symmetrise={self.symmetrise!r}, "
+            f"edge_conditions={self.edge_conditions!r}, "
+            f"prediction_threshold={self.prediction_threshold}, "
+            f"density_threshold={self.density_threshold}, "
+            f"density_quantile={self.density_quantile}, target_rule={self.target_rule!r}, "
+            f"clip_negative_weights={self.clip_negative_weights})"
         )
+
+
+def _unique_edges(edges):
+    """Drop repeated edges (keeping the first occurrence of every ``i -> j``)."""
+    sources, targets, lengths = edges
+    if len(sources) == 0:
+        return edges
+    _, first = np.unique(np.stack([sources, targets]), axis=1, return_index=True)
+    first = np.sort(first)
+    return sources[first], targets[first], lengths[first]

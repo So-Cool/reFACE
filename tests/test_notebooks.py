@@ -13,7 +13,7 @@ NEEDS = {
     "05_visualisations.ipynb": ["mnist_train_images", "mnist_train_labels"],
     "06_data_exploration.ipynb": [
         "adult",
-        "german_credit",
+        "german",
         "heloc_data",
         "mnist_train_images",
         "mnist_train_labels",
@@ -27,7 +27,6 @@ NOTEBOOKS = sorted(p.relative_to(ROOT).as_posix() for p in ROOT.glob("*.ipynb"))
 def test_notebook_runs(notebook):
     nbformat = pytest.importorskip("nbformat")
     nbclient = pytest.importorskip("nbclient")
-    pytest.importorskip("torch")
     require_data(*NEEDS.get(notebook, []))
     path = ROOT / notebook
     nb = nbformat.read(path, as_version=4)

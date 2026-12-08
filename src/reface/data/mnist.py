@@ -75,33 +75,21 @@ class MnistSubset:
 def load_mnist_subset(
     digits: tuple[int, int] = (0, 8),
     n_per_digit: int = 1000,
-    order: str = "set",
     images_path=None,
     labels_path=None,
 ) -> MnistSubset:
-    """The first ``n_per_digit`` scaled images of two digits.
+    """The first ``n_per_digit`` images of two digits, in the MNIST order.
 
-    Pixels are mapped to ``0.99 / 255 * pixel + 0.01``.
+    Pixels are scaled to ``[0, 1]``.
 
     Parameters
     ----------
-    order
-        ``"set"`` (default) orders rows as CPython iterates over the set of
-        their row numbers in the MNIST training set
-        (deterministic, but neither sorted nor grouped by digit);
-        ``"sorted"`` orders rows as in the MNIST training set.
     images_path, labels_path
         IDX files to read instead of the catalogued ones.
     """
     pixels, labels = load_mnist_train(images_path, labels_path)
-    images = pixels * (0.99 / 255) + 0.01
     first = np.flatnonzero(labels == digits[0])[:n_per_digit]
     second = np.flatnonzero(labels == digits[1])[:n_per_digit]
-    if order == "set":
-        rows = np.array(list({int(i) for i in first}.union({int(i) for i in second})))
-    elif order == "sorted":
-        rows = np.sort(np.concatenate([first, second]))
-    else:
-        raise ValueError("order must be 'set' or 'sorted'.")
+    rows = np.sort(np.concatenate([first, second]))
     y = (labels[rows] == digits[1]).astype(int)
-    return MnistSubset(images[rows], y, tuple(digits), rows)
+    return MnistSubset(pixels[rows] / 255, y, tuple(digits), rows)

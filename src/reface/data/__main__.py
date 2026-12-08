@@ -23,22 +23,26 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "keys",
         nargs="*",
-        help=f"data files (default: all) from {sorted(FILES)} or groups from {sorted(GROUPS)}",
+        help=(
+            f"data files from {sorted(FILES)} or groups from {sorted(GROUPS)} "
+            "(default: all files; fetch and verify skip optional files unless named)"
+        ),
     )
     parser.add_argument("--force", action="store_true", help="re-download existing files")
     args = parser.parse_args(argv)
 
+    keys = resolve_keys(args.keys)
+    unknown = [key for key in keys if key not in FILES]
+    for key in unknown:
+        print(f"{key}: unknown data file or group", file=sys.stderr)
     if args.command == "status":
-        for row in status():
-            print(f"{row['key']:<20} {row['status']:<18} {row['source']:<7} {row['file']}")
-        return 0
+        for row in status([key for key in keys if key in FILES] if args.keys else None):
+            print(f"{row['key']:<20} {row['status']:<29} {row['file']}")
+        return 1 if unknown else 0
 
-    keys = resolve_keys(args.keys) if args.keys else list(FILES)
-    failures = 0
+    failures = len(unknown)
     for key in keys:
         if key not in FILES:
-            failures += 1
-            print(f"{key}: unknown data file or group", file=sys.stderr)
             continue
         try:
             path = fetch(key, force=args.force) if args.command == "fetch" else verify(key)

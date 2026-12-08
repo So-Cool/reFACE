@@ -4,87 +4,104 @@ Four presets are available:
 ``"2019v1"``, ``"2019v2"``, ``"2020v1"`` (aliased as ``"reference"``) and
 ``"2021v1"``.
 They differ in graph construction, edge weights (see :mod:`reface.face.weights`),
-candidate selection and path solver:
+the KDE bandwidth search and candidate selection:
 
-* **kNN graph.**
-  ``2020v1`` connects each point to its ``n_neighbours`` nearest feasible
-  neighbours within ``epsilon`` and uses :class:`~reface.face.weights.KNNWeight`;
-  ``2019v2`` uses the same neighbourhood with
-  :class:`~reface.face.weights.AltKNNWeight`
-  and fixes every edge length to ``epsilon`` when
-  ``FaceConf.compute_knn_distance`` is disabled;
-  ``2019v1`` picks the ``n_neighbours`` nearest neighbours *ignoring*
-  ``epsilon``, applies the feasibility conditions after the selection and
-  uses :class:`~reface.face.weights.AltKNNWeight`; and
-  ``2021v1`` uses :class:`~reface.face.weights.PlainWeight`.
-* **ε-graph.**
-  ``2019v1`` uses :class:`~reface.face.weights.ConstantWeight`
-  (i.e., paths count hops);
-  ``2019v2`` uses :class:`~reface.face.weights.AltEpsilonWeight`;
-  ``2020v1`` uses :class:`~reface.face.weights.EpsilonWeight`; and
-  ``2021v1`` uses :class:`~reface.face.weights.PlainWeight`.
-  ``2019v1``, ``2019v2`` and ``2021v1`` process each pair of points once and
-  add the edge in both directions.
-* **KDE graph.**
-  All presets use :class:`~reface.face.weights.DensityWeight` with a
-  :class:`~reface.face.density.KDEDensity` but different bandwidth grids;
-  ``2019v1`` processes each pair of points once.
-* **Candidates.**
-  ``2020v1`` uses the model's prediction for the target class;
-  whereas ``2019v1``, ``2019v2`` and ``2021v1`` require the *true label* to be
-  the target class.
-* **Graph and solver.**
-  ``2019v1`` builds an undirected graph;
-  whereas ``2019v2``, ``2020v1`` and ``2021v1`` build a directed one.
-  ``2020v1`` uses :class:`~reface.face.paths.ScipyDijkstra`;
-  ``2019v1``, ``2019v2`` and ``2021v1`` use the pure-Python
-  :class:`~reface.face.paths.Dijkstra` (``solver="python"``).
-* **Method.**
-  ``2019v2`` additionally offers the ``"knn_radius"`` method:
-  the KDE graph with the k-NN radius density proxy implemented by
-  :class:`~reface.face.density.KNNDensity` in place of the KDE.
+=================  =========  =========  =========  =========
+Setting            2019v1     2019v2     2020v1     2021v1
+=================  =========  =========  =========  =========
+kNN weight         kNN        kNN        kNN        plain
+kNN ``epsilon``    ignored    used       used       used
+kNN conditions     after      before     before     before
+ε-graph weight     constant   ε-graph    ε-graph    plain
+symmetrise         union      --         --         --
+KDE bandwidths     100, cv20  10, cv4    default    20, cv5
+density quantile   0.1        0.1        --         0.1
+candidates         label      label      predicted  label
+=================  =========  =========  =========  =========
 
-Each preset also comes with some default thresholds:
-``prediction_threshold`` 0.6 for all methods;
-``density_threshold`` ``1e-5`` for the KDE graph
-(except ``2020v1``, which uses no density threshold); and
-``density_threshold`` 1.10 for ``"knn_radius"``.
+Here
+*kNN*, *ε-graph*, *plain* and *constant* weights are
+:class:`~reface.face.weights.KNNWeight`,
+:class:`~reface.face.weights.EpsilonWeight`,
+:class:`~reface.face.weights.PlainWeight` and
+:class:`~reface.face.weights.ConstantWeight` (i.e., paths count hops);
+the KDE graph always uses :class:`~reface.face.weights.DensityWeight`;
+*kNN conditions* says whether feasibility conditions are applied before or
+after choosing the nearest neighbours
+(``conditions_before_selection`` of :class:`~reface.face.graph.KNNGraph`);
+*KDE bandwidths* gives the size of the bandwidth grid and the number of
+cross-validation folds of :class:`~reface.face.density.KDEDensity`; and
+*candidates* refers to ``target_rule``.
+Every preset uses ``prediction_threshold`` 0.6;
+the density quantile (``density_quantile`` of :class:`~reface.face.FACE`)
+only applies to the KDE graph:
+counterfactuals may not be less dense than the least dense tenth of the data
+points.
+Passing ``density_threshold`` instead replaces the preset's quantile.
 """
 
 from __future__ import annotations
 
+from dataclasses import dataclass, field
 from typing import Any
 
 import numpy as np
 
-from .density import KDEDensity, KNNDensity
+from .density import KDEDensity
 from .graph import KNNGraph, RadiusGraph
 from .weights import (
-    AltEpsilonWeight,
-    AltKNNWeight,
     ConstantWeight,
     DensityWeight,
+    EdgeWeight,
     EpsilonWeight,
     KNNWeight,
     PlainWeight,
 )
 
-__all__ = ["PRESETS", "ALIASES", "preset_kwargs", "describe_preset"]
+__all__ = ["Preset", "PRESETS", "ALIASES", "preset_kwargs", "describe_preset"]
 
-PRESETS: dict[str, str] = {
-    "2019v1": "early implementation",
-    "2019v2": "candidate implementation",
-    "2020v1": "reference implementation",
-    "2021v1": "modified implementation",
+
+@dataclass(frozen=True)
+class Preset:
+    """Settings of a FACE preset (see the module documentation)."""
+
+    description: str
+    knn_weight: type[EdgeWeight] = KNNWeight
+    knn_uses_epsilon: bool = True
+    conditions_before_selection: bool = True
+    egraph_weight: type[EdgeWeight] = EpsilonWeight
+    symmetrise: str | None = None
+    kde: dict[str, Any] = field(default_factory=dict)
+    kde_density_quantile: float | None = 0.1
+    target_rule: str = "label"
+
+
+#: The available presets.
+PRESETS: dict[str, Preset] = {
+    "2019v1": Preset(
+        "early implementation",
+        knn_uses_epsilon=False,
+        conditions_before_selection=False,
+        egraph_weight=ConstantWeight,
+        symmetrise="union",
+        kde=dict(bandwidths=10 ** np.linspace(-2, 1, 100), cv=20),
+    ),
+    "2019v2": Preset(
+        "candidate implementation",
+        kde=dict(bandwidths=10 ** np.linspace(0, 1, 10), cv=4),
+    ),
+    "2020v1": Preset(
+        "reference implementation",
+        kde_density_quantile=None,
+        target_rule="prediction",
+    ),
+    "2021v1": Preset(
+        "modified implementation",
+        knn_weight=PlainWeight,
+        egraph_weight=PlainWeight,
+        kde=dict(bandwidths=np.logspace(-2, 0, 20)),
+    ),
 }
-
-_KDE_GRIDS = {
-    "2019v1": dict(bandwidths=10 ** np.linspace(-2, 1, 100), cv=20),
-    "2019v2": dict(bandwidths=10 ** np.linspace(0, 1, 10), cv=4),
-    "2020v1": dict(bandwidths=None, cv=None),
-    "2021v1": dict(bandwidths=np.logspace(-2, 0, 20), cv=None),
-}
-
 
 #: Alternative names of presets.
 ALIASES: dict[str, str] = {"reference": "2020v1"}
@@ -100,67 +117,49 @@ def _resolve(preset: str) -> str:
 
 def describe_preset(name: str) -> str:
     """One-line description of a preset (aliases are accepted)."""
-    return PRESETS[_resolve(name)]
+    return PRESETS[_resolve(name)].description
 
 
 def preset_kwargs(preset: str, method: str, **overrides: Any) -> dict[str, Any]:
     """Keyword arguments for :class:`~reface.face.FACE` to select a ``preset``.
 
-    ``method`` may be ``"knn"``, ``"egraph"``, ``"kde"`` or,
-    for the ``2019v2`` preset, ``"knn_radius"``.
-    The returned dict contains ``method`` as well.
-    Overrides are applied last;
-    ``n_neighbours`` and ``epsilon`` overrides are also used to configure the
-    preset's graph builder.
+    ``method`` may be ``"knn"``, ``"egraph"`` or ``"kde"``.
+    ``n_neighbours`` (kNN only, default 10) and ``epsilon`` (required by the
+    ε-graph and KDE methods) configure the preset's graph builder,
+    unless a ``graph_builder`` is given;
+    other overrides replace the preset's values.
     """
-    preset = _resolve(preset)
-    if method == "knn_radius" and preset != "2019v2":
-        raise ValueError("The 'knn_radius' method only exists in the '2019v2' preset.")
-    k = overrides.get("n_neighbours", 10)
-    eps = overrides.get("epsilon")
-    kwargs: dict[str, Any] = {
-        "directed": preset != "2019v1",
-        "target_rule": "prediction" if preset == "2020v1" else "label",
-        "solver": "scipy" if preset == "2020v1" else "python",
-    }
-    face_method = "kde" if method == "knn_radius" else method
-
-    if method == "knn":
-        before = preset != "2019v1"
-        knn_eps = None if preset == "2019v1" else eps
-        kwargs["graph_builder"] = KNNGraph(
-            k,
-            knn_eps,
-            conditions_before_selection=before,
-            edges_are_epsilon=preset == "2019v2",
-        )
-        kwargs["edge_weight"] = {
-            "2019v1": AltKNNWeight(),
-            "2019v2": AltKNNWeight(),
-            "2020v1": KNNWeight(),
-            "2021v1": PlainWeight(),
-        }[preset]
-    elif method == "egraph":
-        kwargs["graph_builder"] = RadiusGraph(eps, symmetric=preset != "2020v1")
-        kwargs["edge_weight"] = {
-            "2019v1": ConstantWeight(),
-            "2019v2": AltEpsilonWeight(),
-            "2020v1": EpsilonWeight(),
-            "2021v1": PlainWeight(),
-        }[preset]
-    elif method in ("kde", "knn_radius"):
-        kwargs["graph_builder"] = RadiusGraph(eps, symmetric=preset == "2019v1")
-        kwargs["edge_weight"] = DensityWeight()
-        if method == "knn_radius":
-            kwargs["density"] = KNNDensity(k)
-            kwargs["density_threshold"] = 1.10
-        else:
-            kwargs["density"] = KDEDensity(**_KDE_GRIDS[preset])
-            if preset != "2020v1":
-                kwargs["density_threshold"] = 1e-5
-    else:
+    settings = PRESETS[_resolve(preset)]
+    if method not in ("knn", "egraph", "kde"):
         raise ValueError(f"Unknown method {method!r}.")
-
+    k = overrides.pop("n_neighbours", None)
+    epsilon = overrides.pop("epsilon", None)
+    if method != "knn" and k is not None:
+        raise ValueError(f"method={method!r} does not use n_neighbours.")
+    if "graph_builder" in overrides:
+        if k is not None or epsilon is not None:
+            raise ValueError("Pass n_neighbours and epsilon to the graph builder instead.")
+    elif method != "knn" and epsilon is None:
+        raise ValueError(f"method={method!r} requires epsilon (the distance threshold).")
+    kwargs: dict[str, Any] = {
+        "symmetrise": settings.symmetrise,
+        "target_rule": settings.target_rule,
+    }
+    if method == "knn":
+        kwargs["graph_builder"] = KNNGraph(
+            10 if k is None else k,
+            epsilon if settings.knn_uses_epsilon else None,
+            conditions_before_selection=settings.conditions_before_selection,
+        )
+        kwargs["edge_weight"] = settings.knn_weight()
+    elif method == "egraph":
+        kwargs["graph_builder"] = RadiusGraph(epsilon)
+        kwargs["edge_weight"] = settings.egraph_weight()
+    else:
+        kwargs["graph_builder"] = RadiusGraph(epsilon)
+        kwargs["edge_weight"] = DensityWeight()
+        kwargs["density"] = KDEDensity(**settings.kde)
+        if "density_threshold" not in overrides:
+            kwargs["density_quantile"] = settings.kde_density_quantile
     kwargs.update(overrides)
-    kwargs["method"] = face_method
     return kwargs

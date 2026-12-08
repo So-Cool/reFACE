@@ -42,7 +42,8 @@ def test_laplacian_field_direction():
     field = LaplacianPreconditionedField(gamma=0.1, delta=1.0)
     d = field.direction(explainer, np.array([0.0, 8.0]), 1)
     assert d.shape == (2,) and np.all(np.isfinite(d))
-    result = explainer.explain(np.array([0.0, 8.0]), 1, LaplacianPreconditionedField(n_steps=5))
+    field = LaplacianPreconditionedField(n_steps=5, stop_probability=1.1)
+    result = explainer.explain(np.array([0.0, 8.0]), 1, field)
     assert len(result.trajectory) == 6
 
 
@@ -79,7 +80,7 @@ def test_nan_probability_raises():
     ]:
         with pytest.raises(ValueError, match="probability nan"):
             explainer.explain(start, 1, optimiser)
-    # Without the check the lasso path would run max_iter steps per value.
+    # Without the check the lasso path would run max_passes passes per value.
     with pytest.raises(ValueError, match="probability nan"):
         LassoPath(np.linspace(0.001, 0.5, 3)).path(explainer, start, 1)
 
@@ -104,3 +105,68 @@ def test_flat_model_stops_without_nan():
     ]:
         result = explainer.explain(start, 1, optimiser)
         assert np.all(np.isfinite(result.trajectory)) and result.n_steps == 0
+
+
+class LogisticModel:
+    """P(class 1) = sigmoid(x_0)."""
+
+    def predict_proba(self, X):
+        p = 1 / (1 + np.exp(-np.atleast_2d(X)[:, 0]))
+        return np.c_[1 - p, p]
+
+    def predict(self, X):
+        return (np.atleast_2d(X)[:, 0] > 0).astype(int)
+
+
+def test_lasso_path_restarts_only_without_progress():
+    X = np.array([[-2.0, 0.0], [-1.0, 1.0], [1.0, 0.0], [2.0, 1.0]])
+    explainer = GradientExplainer(LogisticModel(), X)
+    start = np.array([-2.0, 0.0])
+    x, restarts = LassoPath()._single(explainer, start, 1, 0.001)
+    assert restarts == 0 and explainer.probability(x, 1) > 0.51 and x[1] == 0
+    # With a large regularisation no feature changes, so the search restarts
+    # and moves towards the nearest training point of the target class.
+    x, restarts = LassoPath()._single(explainer, start, 1, 10.0)
+    assert restarts > 0 and explainer.probability(x, 1) > 0.51
+    path = LassoPath([0.001, 10.0]).path(explainer, start, 1)
+    assert path.breakpoint == 10.0
+
+
+def test_laplacian_field_stops_at_target():
+    explainer, _ = setup()
+    start = np.array([0.0, 8.0])
+    result = explainer.explain(start, 1, LaplacianPreconditionedField(stop_probability=0.0))
+    assert result.n_steps == 0
+
+
+def test_gradient_explainer_uses_class_labels():
+    X, y = make_gradient_data((0, 1))
+    labels = np.where(y == 1, "one", "zero")
+    model = MLPClassifier(max_iter=2000, random_state=0).fit(X, labels)
+    explainer = GradientExplainer(model, X)
+    result = explainer.explain(np.array([0.0, 8.0]), "zero", SimilarityProjectedAscent(n_steps=5))
+    assert result.prediction == explainer.probability(
+        result.counterfactual, 1
+    )  # "zero" is column 1
+    path = LassoPath(np.linspace(0.001, 0.5, 2)).path(explainer, np.array([0.0, 8.0]), "zero")
+    assert set(path.classes) <= {"one", "zero"}
+
+
+def test_lasso_path_without_target_points():
+    X = np.array([[-2.0, 0.0], [-1.0, 1.0]])
+    explainer = GradientExplainer(FlatModel(), X)
+    x, restarts = LassoPath()._single(explainer, X[0], 1, 10.0)  # FlatModel predicts class 0
+    assert restarts == 0 and np.array_equal(x, X[0])
+
+
+def test_similarity_projection_steps():
+    X, y = make_gradient_data()
+    model = MLPClassifier(max_iter=2000, random_state=0).fit(X, y)
+    explainer = GradientExplainer(model, X)
+    start = np.array([0.0, 8.0])
+    plain = explainer.explain(start, 0, SimilarityProjectedAscent(n_steps=3, projection_steps=0))
+    projected = explainer.explain(start, 0, SimilarityProjectedAscent(n_steps=3))
+    assert len(plain.trajectory) == len(projected.trajectory) == 4
+    # Every step moves by step_size along the probability gradient without projection.
+    assert np.allclose(np.linalg.norm(np.diff(plain.trajectory, axis=0), axis=1), 0.1)
+    assert not np.allclose(plain.counterfactual, projected.counterfactual)

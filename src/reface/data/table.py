@@ -9,7 +9,7 @@ from pathlib import Path
 
 import numpy as np
 
-__all__ = ["Table", "read_csv"]
+__all__ = ["Table", "read_csv", "to_int"]
 
 
 @dataclass
@@ -49,6 +49,8 @@ class Table:
 
     def __getitem__(self, column: str) -> np.ndarray:
         """The values of a column."""
+        if column not in self.columns:
+            raise KeyError(f"Unknown column: {column!r}.")
         return self.values[:, self.columns.index(column)]
 
     def drop(self, *columns: str) -> Table:

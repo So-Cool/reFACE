@@ -4,8 +4,6 @@ import numpy as np
 import pytest
 
 from reface.face.weights import (
-    AltEpsilonWeight,
-    AltKNNWeight,
     ConstantWeight,
     DensityWeight,
     EpsilonWeight,
@@ -35,34 +33,37 @@ def test_unit_ball_volume():
 
 
 def test_knn_weight_formula():
-    r = 10 / (100 * math.pi)
-    expected = -np.log(r / D) * D
-    assert np.allclose(KNNWeight().compute(D, P, P, ctx()), expected)
+    density = 10 / (100 * math.pi * D**2)  # k / (N V_2 d^2)
+    assert np.allclose(KNNWeight().compute(D, P, P, ctx()), -D * np.log(density))
 
 
 def test_knn_weight_unit_volume_dimension():
-    r = 10 / (100 * 2.0)  # V_1 = 2
-    expected = -D * np.log(r / D)
+    density = 10 / (100 * 2.0 * D)  # V_1 = 2
     got = KNNWeight(volume_dimension=1).compute(D, P, P, ctx())
-    assert np.allclose(got, expected)
+    assert np.allclose(got, -D * np.log(density))
+    assert np.allclose(
+        KNNWeight(n_neighbours=1).compute(D, P, P, ctx()), EpsilonWeight().compute(D, P, P, ctx())
+    )
 
 
 def test_epsilon_weight_formula():
-    expected = -np.log(0.5**2 / D) * D
-    assert np.allclose(EpsilonWeight().compute(D, P, P, ctx()), expected)
+    density = 1 / (100 * math.pi * D**2)  # 1 / (N V_2 d^2)
+    got = EpsilonWeight().compute(D, P, P, ctx())
+    assert np.allclose(got, -D * np.log(density))
+    assert np.allclose(got, EpsilonWeight().compute(D, P, P, ctx(epsilon=5.0)))  # ε-independent
 
 
-def test_alt_weight_formulas():
-    c = (10 / (100 * math.pi)) ** 0.5
-    assert np.allclose(AltKNNWeight().compute(D, P, P, ctx()), D * -np.log(c / D**2))
-    assert np.allclose(AltEpsilonWeight().compute(D, P, P, ctx()), D * -np.log((0.5 / D) ** 2))
+def test_weights_in_high_dimensions():
+    got = KNNWeight(volume_dimension=784).compute(D, P, P, ctx(n_features=784))
+    assert np.all(np.isfinite(got))
 
 
 def test_plain_constant_and_callable_transform():
-    assert np.allclose(PlainWeight().compute(D, P, P, ctx()), -np.log(D))
+    assert np.allclose(PlainWeight().compute(D, P, P, ctx()), D)
+    assert np.allclose(PlainWeight(np.square).compute(D, P, P, ctx()), D**2)
     assert np.allclose(ConstantWeight().compute(D, P, P, ctx()), 0.5)
     t = as_transform(lambda x: x**2)
-    assert np.allclose(PlainWeight().compute(D, P, P, ctx(transform=t)), D**2)
+    assert np.allclose(t(D), D**2)
 
 
 def test_density_weight_uses_midpoints():
@@ -70,12 +71,20 @@ def test_density_weight_uses_midpoints():
     tgt = np.array([[2.0, 0.0]])
     seen = {}
 
-    def density(points):
+    def log_density(points):
         seen["p"] = points
-        return np.array([0.5])
+        return np.log([0.5])
 
-    w = DensityWeight().compute(np.array([2.0]), src, tgt, ctx(midpoint_density=density))
+    w = DensityWeight().compute(np.array([2.0]), src, tgt, ctx(midpoint_log_density=log_density))
     assert np.allclose(seen["p"], [[1.0, 0.0]])
     assert np.allclose(w, -np.log(0.5) * 2)
     with pytest.raises(ValueError):
         DensityWeight().compute(D, P, P, ctx())
+
+
+def test_relative_neglog():
+    t = NegLog(relative=True)
+    assert np.allclose(t(np.array([1.0, 2.0, 4.0])), -np.log([0.25, 0.5, 1.0]))
+    assert np.allclose(t.from_log(np.log([1.0, 2.0, 4.0])), -np.log([0.25, 0.5, 1.0]))
+    weights = KNNWeight().compute(D, P, P, ctx(transform=t))
+    assert weights.min() >= 0 and np.isclose(weights[0], 0)  # the shortest edge is densest

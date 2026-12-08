@@ -16,6 +16,8 @@ import matplotlib as mpl
 import matplotlib.pyplot as plt
 import numpy as np
 
+from ..labels import label_columns, model_classes
+
 __all__ = [
     "CLASS_COLOURS",
     "grid_over",
@@ -37,9 +39,14 @@ CLASS_COLOURS = mpl.colors.ListedColormap(["#FF0000", "#0000FF"])
 
 
 def grid_over(X: np.ndarray, step: float = 0.1, margin: float = 0.0):
-    """Mesh grid covering the 2-D data; returns ``(xx, yy, points)``."""
+    """Mesh grid covering the 2-D data; returns ``(xx, yy, points)``.
+
+    The grid spans the data (plus ``margin``) with spacing of at most ``step``.
+    """
     (xmin, ymin), (xmax, ymax) = X.min(axis=0) - margin, X.max(axis=0) + margin
-    xx, yy = np.meshgrid(np.arange(xmin, xmax, step), np.arange(ymin, ymax, step))
+    nx = int(np.ceil((xmax - xmin) / step)) + 1
+    ny = int(np.ceil((ymax - ymin) / step)) + 1
+    xx, yy = np.meshgrid(np.linspace(xmin, xmax, nx), np.linspace(ymin, ymax, ny))
     return xx, yy, np.c_[xx.ravel(), yy.ravel()]
 
 
@@ -77,17 +84,23 @@ def plot_decision_surface(
     X: np.ndarray,
     y: np.ndarray,
     model,
-    class_index: int = 1,
+    target_class=None,
     step: float = 0.1,
     cmap="RdYlBu",
     colorbar: bool = True,
     title: str | None = None,
     point_alpha: float = 1.0,
 ):
-    """Model probability of ``class_index`` over the data range with the data."""
-    plot_surface(
-        ax, X, lambda P: model.predict_proba(P)[:, class_index], step, cmap, colorbar=colorbar
-    )
+    """Model probability of ``target_class`` over the data range with the data.
+
+    ``target_class`` is a class label;
+    by default, the class of ``predict_proba``'s second column.
+    """
+    column = 1
+    if target_class is not None:
+        classes = model_classes(model, np.asarray(model.predict_proba(X[:1])).shape[1])
+        column = int(label_columns(classes, target_class)[0])
+    plot_surface(ax, X, lambda P: model.predict_proba(P)[:, column], step, cmap, colorbar=colorbar)
     plot_data(ax, X, y, alpha=point_alpha)
     if title:
         ax.set_title(title)
@@ -120,7 +133,7 @@ def plot_path(ax, X: np.ndarray, path: Sequence[int], colour="lightgreen"):
 
 def plot_counterfactual_paths(ax, X: np.ndarray, counterfactuals, n_paths: int = 5):
     """Draw the paths of the first ``n_paths`` counterfactuals."""
-    colours = plt.cm.Greens(np.linspace(0, 1, n_paths))
+    colours = plt.cm.Greens(np.linspace(0.3, 1, n_paths))
     for colour, counterfactual in zip(colours, counterfactuals[:n_paths], strict=False):
         plot_path(ax, X, counterfactual.path, colour)
     return ax
@@ -145,11 +158,12 @@ def plot_trajectory(ax, trajectory: Sequence[np.ndarray], cmap="Greens", marker=
 
 def mark_point(ax, x, colour="lightgreen", marker="x", size=200, label=None):
     """Mark a single point (e.g., the explained instance)."""
+    filled = mpl.markers.MarkerStyle(marker).is_filled()
     ax.scatter(
         x[0],
         x[1],
         c=colour,
-        edgecolor="k",
+        edgecolor="k" if filled else None,
         s=size,
         marker=marker,
         alpha=0.75,

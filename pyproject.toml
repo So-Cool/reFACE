@@ -1,6 +1,6 @@
 [project]
 name = "reFACE"
-version = "0.1"
+version = "0.2"
 description = "Reimplementation of FACE (Feasible and Actionable Counterfactual Explanations)."
 readme = "README.md"
 license = "BSD-3-Clause"
@@ -35,7 +35,6 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-torch = ["torch>=2.5"]  # CPU-only build, see [tool.uv.sources]
 notebook = ["jupyterlab>=4.2"]
 
 [project.urls]
@@ -55,14 +54,9 @@ dev = [
   "pre-commit>=3.7",
 ]
 
-# CPU-only PyTorch across platforms
-[tool.uv.sources]
-torch = [{ index = "pytorch-cpu" }]
-
-[[tool.uv.index]]
-name = "pytorch-cpu"
-url = "https://download.pytorch.org/whl/cpu"
-explicit = true
+[tool.uv]
+# Compile bytecode when installing packages
+compile-bytecode = true
 
 [build-system]
 requires = ["hatchling>=1.26"]
@@ -89,8 +83,7 @@ select = ["E", "F", "W", "I", "B", "UP", "NPY"]
 ignore = ["E501"]
 
 [tool.ruff.lint.per-file-ignores]
-"src/reface/data/synthetic.py" = ["NPY002"]  # Legacy global NumPy random state
-"*.ipynb" = ["E402", "B018", "NPY002", "E731", "F401", "B905"]
+"*.ipynb" = ["E402", "B018", "E731", "F401", "B905"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["reface"]

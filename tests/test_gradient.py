@@ -107,13 +107,29 @@ def test_flat_model_stops_without_nan():
         assert np.all(np.isfinite(result.trajectory)) and result.n_steps == 0
 
 
+class LogisticModel:
+    """P(class 1) = sigmoid(x_0)."""
+
+    def predict_proba(self, X):
+        p = 1 / (1 + np.exp(-np.atleast_2d(X)[:, 0]))
+        return np.c_[1 - p, p]
+
+    def predict(self, X):
+        return (np.atleast_2d(X)[:, 0] > 0).astype(int)
+
+
 def test_lasso_path_restarts_only_without_progress():
-    explainer, model = setup()
-    start = np.array([0.0, 8.0])
-    small = LassoPath([0.001])._single(explainer, start, 0, 0.001)
-    assert small[1] == 0  # steps are taken, so there is no restart
-    path = LassoPath(np.linspace(0.001, 0.5, 5)).path(explainer, start, 0)
-    assert path.breakpoint == 0 or path.breakpoint > 0.001
+    X = np.array([[-2.0, 0.0], [-1.0, 1.0], [1.0, 0.0], [2.0, 1.0]])
+    explainer = GradientExplainer(LogisticModel(), X)
+    start = np.array([-2.0, 0.0])
+    x, restarts = LassoPath()._single(explainer, start, 1, 0.001)
+    assert restarts == 0 and explainer.probability(x, 1) > 0.51 and x[1] == 0
+    # With a large regularisation no feature changes, so the search restarts
+    # and moves towards the nearest training point of the target class.
+    x, restarts = LassoPath()._single(explainer, start, 1, 10.0)
+    assert restarts > 0 and explainer.probability(x, 1) > 0.51
+    path = LassoPath([0.001, 10.0]).path(explainer, start, 1)
+    assert path.breakpoint == 10.0
 
 
 def test_laplacian_field_stops_at_target():

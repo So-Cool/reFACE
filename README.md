@@ -8,7 +8,7 @@
 > introduced in [this][face] AAAI/ACM AIES research paper.
 
 > [!NOTE]
-> Note that from version 0.2 onwards the implementation diverges from how
+> From version 0.2 onwards the implementation diverges from how
 > vanilla FACE works.
 
 FACE explains a prediction by finding data points of the desired class that
@@ -19,9 +19,10 @@ It proceeds in three steps:
 1. Build a graph over the data:
    a $k$-nearest-neighbour graph, an $\epsilon$-graph or a KDE-weighted graph.
    Edges are cheap to traverse in dense regions and expensive in sparse ones.
-2. Remove infeasible edges, e.g., a change in age.
+2. Remove infeasible edges, e.g., those that decrease age.
 3. Return the shortest paths to points the model confidently assigns to the
-   target class as counterfactual explanations.
+   target class (and that lie in dense enough regions) as counterfactual
+   explanations.
 
 ## Installation
 
@@ -71,8 +72,14 @@ print(best.x, best.distance, best.path)
 | `reface.models`    | Example neural network implemented in PyTorch |
 | `reface.baselines` | Baseline counterfactual generator |
 | `reface.face`      | `FACE` and its building blocks: graph builders (`KNNGraph`, `RadiusGraph`), edge weights, weight transforms, density estimators (`KDEDensity`, `KNNDensity`), shortest paths, feasibility conditions (`Immutable`, `NonDecreasing`, ...); presets |
-| `reface.gradient`  | Experimental gradient-based counterfactual search |
+| `reface.labels`    | Matching class labels with the columns of `predict_proba` |
 | `reface.plots`     | Plotting functions |
+
+Additionally, `reface.gradient` holds an *experimental* gradient-based
+counterfactual search
+(see the [`07_gradient_explainer`](notebooks/07_gradient_explainer.ipynb)
+notebook);
+it is not part of FACE and its interface may change.
 
 ## Data, baselines and FACE configurations
 
@@ -103,6 +110,9 @@ The following data sets are used by this repo:
 
 They are downloaded into `data/raw/` or `$REFACE_DATA/raw/` if the variable is
 set.
+The loaders standardise numerical attributes,
+code ordinal attributes as integers and
+one-hot encode the other categorical attributes.
 
 ### Baselines
 
@@ -110,6 +120,10 @@ The baseline counterfactual explainer -- implemented in `reface.baselines` --
 is based on the method introduced in the
 [*Counterfactual explanations without opening the black box: Automated decisions and the GDPR*][w]
 paper by Wachter et al. (2017).
+It moves the explained instance along the gradient of the model's
+target-class probability, penalised by its MAD-weighted L1 distance from the
+starting point;
+the penalty is relaxed until the probability reaches the desired threshold.
 
 ### FACE configurations
 
@@ -140,6 +154,25 @@ print(best.x, best.distance, best.path)
 The presets differ in edge weights, neighbourhoods, symmetrisation,
 the bandwidth search of the KDE and candidate selection;
 `reface.face.presets` lists their settings.
+
+Beyond the presets, `FACE` can be configured with:
+
+* `symmetrise` -- `None` (directed graph), `"union"` (add the reverse of every
+  edge) or `"mutual"` (keep only the edges whose reverse exists);
+* `edge_conditions` -- feasibility conditions applied to every edge
+  (per-query conditions are passed to `FACE.explain` as
+  `individual_conditions`);
+* `density` -- a density estimator (`KDEDensity` or `KNNDensity`) used by
+  density-weighted graphs and to select counterfactuals in dense regions,
+  either with an absolute `density_threshold` or with `density_quantile`,
+  which requires counterfactuals to be at least as dense as the given
+  quantile of the data points;
+* `weight_transform` -- the function turning densities into costs
+  (`NegLog`, i.e., $-\log$, by default); and
+* `clip_negative_weights` -- negative edge weights (densities above 1 under
+  $-\log$) raise an error unless they are clipped to this value;
+  alternatively, `NegLog(relative=True)` divides densities by their maximum
+  so that weights are never negative.
 
 ## Notebooks
 

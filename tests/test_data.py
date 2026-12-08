@@ -41,15 +41,19 @@ def test_synthetic_shapes():
     X, y = make_toy2_data()
     assert X.shape == (501, 2) and np.array_equal(X[-1], TOY_SUBJECT) and y[-1] == 1
     assert make_toy2_data(scale=1)[0].shape == (251, 2)
-    assert make_toy1_data()[0].shape == (249, 2)
+    assert make_toy1_data()[0].shape == (250, 2)
     assert make_two_moons_data()[0].shape == (203, 2)
     assert make_gradient_data()[0].shape == (750, 2)
 
 
-def test_toy_data_first_point():
-    # The data are generated with the global NumPy random state seeded with 123.
+def test_toy_data_is_reproducible():
+    # The data are generated with numpy.random.default_rng(123).
     X, _ = make_toy2_data()
-    assert np.allclose(X[0], [-0.29632551, 6.46469186], atol=1e-7)
+    assert np.allclose(X[0], [-0.3956485401, 2.5968599214], atol=1e-9)
+    state = np.random.get_state()[1].copy()  # noqa: NPY002
+    make_toy1_data(), make_two_moons_data(), make_gradient_data()
+    assert np.array_equal(np.random.get_state()[1], state)  # noqa: NPY002 (untouched)
+    assert not np.array_equal(make_toy2_data(seed=None)[0], make_toy2_data(seed=None)[0])
 
 
 def test_adult_parsing(tmp_path):

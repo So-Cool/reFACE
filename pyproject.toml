@@ -93,8 +93,7 @@ select = ["E", "F", "W", "I", "B", "UP", "NPY"]
 ignore = ["E501"]
 
 [tool.ruff.lint.per-file-ignores]
-"src/reface/data/synthetic.py" = ["NPY002"]  # Legacy global NumPy random state
-"*.ipynb" = ["E402", "B018", "NPY002", "E731", "F401", "B905"]
+"*.ipynb" = ["E402", "B018", "E731", "F401", "B905"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["reface"]
